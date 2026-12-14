@@ -13,6 +13,7 @@ type Row = EditablePlayer & {
   role: "ORGANIZER" | "MEMBER";
   hasPin: boolean;
   isMe: boolean;
+  votesGiven: number;
 };
 
 export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: string; rows: Row[] }) {
@@ -68,6 +69,8 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
         </motion.button>
       </div>
 
+      <VotingSummary rows={rows} />
+
       <ul className="flex flex-col gap-2">
         <AnimatePresence initial={false}>
           {rows.map((r, i) => (
@@ -99,6 +102,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
                   </p>
                 </div>
               </button>
+              <VoteProgress given={r.votesGiven} total={rows.length} />
               <div className="flex flex-wrap gap-1.5 text-xs">
                 <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>
                 {!r.isMe && (
@@ -191,4 +195,59 @@ function duplicatedNames(rows: { name: string; nickname: string | null }[]) {
     seen.set(k, (seen.get(k) ?? 0) + 1);
   }
   return rows.filter((r) => (seen.get(norm(r.nickname || r.name)) ?? 0) > 1).map((r) => r.nickname || r.name).filter((v, i, a) => a.indexOf(v) === i);
+}
+
+function VotingSummary({ rows }: { rows: Row[] }) {
+  const total = rows.length;
+  if (total === 0) return null;
+  const complete = rows.filter((r) => r.votesGiven >= total).length;
+  const pendingVotes = rows.reduce((acc, r) => acc + Math.max(0, total - r.votesGiven), 0);
+  const pct = (rows.reduce((acc, r) => acc + Math.min(r.votesGiven, total), 0) / (total * total)) * 100;
+  const all = complete === total;
+  return (
+    <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-3xl p-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold tracking-widest text-white/50">AVANCE DE LA VOTACIÓN</p>
+          <p className="font-[family-name:var(--font-display)] text-4xl tracking-wide">
+            {all ? "¡Votaron todos! 🏆" : `${complete} de ${total} votaron a todos`}
+          </p>
+          {!all && (
+            <p className="text-sm text-white/60">
+              Faltan {pendingVotes} {pendingVotes === 1 ? "voto" : "votos"} en total. Lo que vota cada uno sigue siendo anónimo.
+            </p>
+          )}
+        </div>
+        <span className="font-[family-name:var(--font-display)] text-5xl text-neon tabular-nums">{Math.round(pct)}%</span>
+      </div>
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/10">
+        <motion.div
+          className="h-full rounded-full bg-neon"
+          initial={{ width: 0 }}
+          animate={{ width: `${pct}%` }}
+          transition={{ type: "spring", stiffness: 80, damping: 18 }}
+        />
+      </div>
+    </motion.section>
+  );
+}
+
+function VoteProgress({ given, total }: { given: number; total: number }) {
+  const missing = Math.max(0, total - given);
+  const done = missing === 0;
+  return (
+    <div className="flex w-full shrink-0 flex-col gap-1 sm:w-36" title={`Votó a ${given} de ${total}`}>
+      <span className={`text-xs font-semibold ${done ? "text-neon" : given === 0 ? "text-red-300" : "text-amber-300"}`}>
+        {done ? "✓ Votó a todos" : given === 0 ? `No votó (faltan ${missing})` : `Le ${missing === 1 ? "falta 1" : `faltan ${missing}`}`}
+      </span>
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+        <motion.div
+          className={`h-full rounded-full ${done ? "bg-neon" : given === 0 ? "bg-red-400" : "bg-amber-300"}`}
+          initial={{ width: 0 }}
+          animate={{ width: `${(Math.min(given, total) / total) * 100}%` }}
+          transition={{ type: "spring", stiffness: 100, damping: 18 }}
+        />
+      </div>
+    </div>
+  );
 }

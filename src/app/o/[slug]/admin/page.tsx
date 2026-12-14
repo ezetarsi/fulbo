@@ -17,7 +17,7 @@ export default function AdminPage({ params }: PageProps<"/o/[slug]/admin">) {
 async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["params"] }) {
   const { slug } = await params;
   const { user, org } = await requireOrganizer(slug);
-  const [members, myOrgCount] = await Promise.all([
+  const [members, myOrgCount, votesByVoter] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "desc" }],
@@ -26,7 +26,10 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
       },
     }),
     db.membership.count({ where: { personId: user.id } }),
+    // Solo cuántos votos dio cada uno: a quién y qué votó sigue siendo anónimo.
+    db.vote.groupBy({ by: ["voterId"], where: { voter: { organizationId: org.id }, target: { organizationId: org.id } }, _count: { _all: true } }),
   ]);
+  const given = new Map(votesByVoter.map((v) => [v.voterId, v._count._all]));
 
   const rows = members.map((m) => ({
     id: m.id,
@@ -38,6 +41,7 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
     role: m.role,
     hasPin: Boolean(m.person.pinHash),
     isMe: m.person.id === user.id,
+    votesGiven: Math.min(given.get(m.id) ?? 0, members.length),
   }));
 
   return (
