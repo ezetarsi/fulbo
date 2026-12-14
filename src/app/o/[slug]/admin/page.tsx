@@ -1,0 +1,55 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { db } from "@/lib/db";
+import { requireOrganizer } from "@/lib/auth";
+import { TopBar } from "@/components/top-bar";
+import { LoadingBall } from "@/components/loading-ball";
+import { AdminPanel } from "./admin-panel";
+
+export default function AdminPage({ params }: PageProps<"/o/[slug]/admin">) {
+  return (
+    <Suspense fallback={<LoadingBall />}>
+      <AdminContent params={params} />
+    </Suspense>
+  );
+}
+
+async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["params"] }) {
+  const { slug } = await params;
+  const { user, org } = await requireOrganizer(slug);
+  const [members, myOrgCount] = await Promise.all([
+    db.membership.findMany({
+      where: { organizationId: org.id },
+      orderBy: [{ role: "asc" }, { createdAt: "desc" }],
+      include: { person: { select: { id: true, dni: true, name: true, photoUrl: true, pinHash: true } } },
+    }),
+    db.membership.count({ where: { personId: user.id } }),
+  ]);
+
+  const rows = members.map((m) => ({
+    id: m.id,
+    name: m.person.name,
+    photoUrl: m.person.photoUrl,
+    dniTail: m.person.dni.slice(-3),
+    role: m.role,
+    hasPin: Boolean(m.person.pinHash),
+    isMe: m.person.id === user.id,
+  }));
+
+  return (
+    <>
+      <TopBar user={user} org={org} canSwitch={myOrgCount > 1} isOrganizer />
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
+        <Link href={`/o/${org.slug}`} className="text-sm text-white/50 hover:text-white">
+          ← Volver al plantel
+        </Link>
+        <h1 className="mt-2 font-[family-name:var(--font-display)] text-5xl tracking-wide">Panel del organizador</h1>
+        <p className="mb-8 text-white/60">
+          Sumá jugadores a <strong style={{ color: org.accentColor }}>{org.name}</strong> con su DNI. Entran con el DNI y la
+          primera vez eligen su PIN.
+        </p>
+        <AdminPanel slug={org.slug} rows={rows} />
+      </main>
+    </>
+  );
+}

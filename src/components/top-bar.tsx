@@ -1,0 +1,60 @@
+import Link from "next/link";
+import { logout } from "@/app/actions/auth";
+import { Avatar } from "./avatar";
+import { Logo } from "./logo";
+
+export function TopBar({
+  user,
+  org,
+  canSwitch,
+  isOrganizer,
+}: {
+  user: { name: string; photoUrl: string | null };
+  org?: { slug: string; name: string; accentColor: string };
+  canSwitch?: boolean;
+  isOrganizer?: boolean;
+}) {
+  return (
+    <header className="glass sticky top-3 z-20 mx-auto mt-3 flex w-[calc(100%-1.5rem)] max-w-6xl items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <Link href={org ? `/o/${org.slug}` : "/"} className="text-3xl leading-none">
+          <Logo />
+        </Link>
+        {org && (
+          <>
+            <span className="text-white/20">/</span>
+            {canSwitch ? (
+              <Link
+                href="/?elegir=1"
+                className="truncate rounded-full px-3 py-1 text-sm font-semibold transition hover:bg-white/10"
+                style={{ color: org.accentColor }}
+              >
+                {org.name} ⇄
+              </Link>
+            ) : (
+              <span className="truncate text-sm font-semibold" style={{ color: org.accentColor }}>
+                {org.name}
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      <div className="flex items-center gap-2">
+        {org && isOrganizer && (
+          <Link
+            href={`/o/${org.slug}/admin`}
+            className="hidden rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/20 sm:inline-block"
+          >
+            Panel organizador
+          </Link>
+        )}
+        <Avatar name={user.name} photoUrl={user.photoUrl} size={34} />
+        <form action={logout}>
+          <button className="rounded-full px-2 py-1 text-xs text-white/60 transition hover:bg-white/10 hover:text-white">
+            Salir
+          </button>
+        </form>
+      </div>
+    </header>
+  );
+}

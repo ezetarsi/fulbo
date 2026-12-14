@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --color-pitch-950: #04110b;
+  --color-pitch-900: #071c12;
+  --color-pitch-800: #0b2a1b;
+  --color-neon: #39ff88;
+  --color-gold-300: #fde68a;
+  --color-gold-400: #fbbf24;
+  --color-gold-500: #d4a017;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-pitch-950);
+  color: #e8f5ee;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Fondo de cancha: degradés + líneas sutiles */
+.pitch-bg {
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(57, 255, 136, 0.18), transparent 60%),
+    radial-gradient(800px 500px at 100% 100%, rgba(34, 211, 238, 0.12), transparent 60%),
+    radial-gradient(700px 500px at 0% 90%, rgba(163, 230, 53, 0.1), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 80px, transparent 80px 160px),
+    var(--color-pitch-950);
+}
+
+.pitch-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 119px, #fff 120px, #fff 122px, transparent 123px),
+    linear-gradient(90deg, transparent calc(50% - 1px), #fff calc(50% - 1px), #fff calc(50% + 1px), transparent calc(50% + 1px));
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+}
+
+.glass {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.text-shine {
+  background: linear-gradient(100deg, #fff 20%, var(--color-neon) 40%, #fff 60%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine 4s linear infinite;
+}
+
+@keyframes shine {
+  to {
+    background-position: -200% center;
+  }
+}
+
+/* Carta estilo "oro" */
+.card-gold {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0%, transparent 35%),
+    linear-gradient(160deg, #fde68a 0%, #f5c542 35%, #c9952b 70%, #8a6416 100%);
+  color: #2a1d05;
+}
+
+.card-shape {
+  clip-path: polygon(0 6%, 12% 0, 88% 0, 100% 6%, 100% 88%, 50% 100%, 0 88%);
+}
+
+.card-glare {
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 48%, transparent 62%);
+  mix-blend-mode: overlay;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-shine {
+    animation: none;
+  }
+}

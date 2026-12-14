@@ -1,0 +1,72 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ORGANIZER
+  MEMBER
+}
+
+model Person {
+  id             String       @id @default(cuid())
+  dni            String       @unique
+  name           String
+  nickname       String?
+  photoUrl       String?
+  pinHash        String?
+  failedAttempts Int          @default(0)
+  lockedUntil    DateTime?
+  isSuperAdmin   Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  memberships    Membership[]
+}
+
+model Organization {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  name        String
+  tagline     String?
+  accentColor String       @default("#22c55e")
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+}
+
+model Membership {
+  id             String       @id @default(cuid())
+  personId       String
+  organizationId String
+  role           Role         @default(MEMBER)
+  createdAt      DateTime     @default(now())
+  person         Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  votesGiven     Vote[]       @relation("VotesGiven")
+  votesReceived  Vote[]       @relation("VotesReceived")
+
+  @@unique([personId, organizationId])
+  @@index([organizationId])
+}
+
+// Se usa a partir del paso 3 (votación). Un voto por votante y jugador dentro de una organización.
+model Vote {
+  id        String     @id @default(cuid())
+  voterId   String
+  targetId  String
+  tiro      Int
+  pase      Int
+  gambeta   Int
+  ritmo     Int
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  voter     Membership @relation("VotesGiven", fields: [voterId], references: [id], onDelete: Cascade)
+  target    Membership @relation("VotesReceived", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([voterId, targetId])
+  @@index([targetId])
+}
