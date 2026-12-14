@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { initials } from "@/lib/format";
+import { Streak, type StreakInfo } from "./streak";
 import { positionLabel } from "@/lib/positions";
 
 export type CardStats = Partial<Record<"tiro" | "pase" | "gambeta" | "ritmo", number | null>> | null;
@@ -29,6 +30,7 @@ export type PlayerCardProps = {
   animateIn?: boolean;
   /** Cantidad de veces que fue MVP. */
   mvps?: number;
+  streak?: StreakInfo;
 };
 
 /** Carta estilo FIFA: se inclina en 3D con el mouse y se da vuelta al tocarla. */
@@ -44,6 +46,7 @@ export function PlayerCard({
   flippable = true,
   animateIn = true,
   mvps = 0,
+  streak,
 }: PlayerCardProps) {
   const [flipped, setFlipped] = useState(false);
   const x = useMotionValue(0.5);
@@ -128,6 +131,9 @@ export function PlayerCard({
                   ⭐{mvps}
                 </span>
               )}
+              <span className="mt-1.5">
+                <Streak streak={streak} size={16} onCard />
+              </span>
             </div>
 
             {badge && (

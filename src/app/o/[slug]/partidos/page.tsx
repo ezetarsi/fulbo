@@ -8,6 +8,9 @@ import { formatMatchDate, formatTime, recentCutoff } from "@/lib/datetime";
 import { NewMatch } from "./new-match";
 import { mvpResults } from "@/lib/mvp";
 import { displayNames } from "@/lib/names";
+import { recordsForOrg } from "@/lib/records";
+import { Avatar } from "@/components/avatar";
+import { FormDots, Streak } from "@/components/streak";
 
 export default function MatchesPage({ params }: PageProps<"/o/[slug]/partidos">) {
   return (
@@ -31,7 +34,7 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
     db.match.findMany({
       where: { organizationId: org.id, startsAt: { lt: since } },
       orderBy: { startsAt: "desc" },
-      take: 10,
+      take: 50,
       include: { _count: { select: { signups: true } } },
     }),
   ]);
@@ -41,8 +44,15 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
   const winnerMembers = winnerIds.length
     ? await db.membership.findMany({ where: { id: { in: winnerIds } }, include: { person: { select: { name: true, nickname: true } } } })
     : [];
-  const allMembers = await db.membership.findMany({ where: { organizationId: org.id }, include: { person: { select: { name: true, nickname: true } } } });
+  const [allMembers, records] = await Promise.all([
+    db.membership.findMany({ where: { organizationId: org.id }, include: { person: { select: { name: true, nickname: true, photoUrl: true } } } }),
+    recordsForOrg(org.id),
+  ]);
   const names = displayNames(allMembers.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
+  const table = allMembers
+    .map((m) => ({ id: m.id, name: m.person.name, label: names.get(m.id) ?? m.person.name, photoUrl: m.person.photoUrl, r: records.get(m.id) }))
+    .filter((row): row is typeof row & { r: NonNullable<typeof row.r> } => Boolean(row.r))
+    .sort((x, y) => y.r.w - x.r.w || y.r.w / y.r.played - x.r.w / x.r.played || y.r.d - x.r.d || y.r.played - x.r.played);
   const mvpLabel = (i: number) =>
     pastMvps[i]!.winners
       .map((id) => names.get(id) ?? winnerMembers.find((w) => w.id === id)?.person.name)
@@ -105,28 +115,83 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
           </ul>
         )}
 
-        {past.length > 0 && (
-          <>
-            <h2 className="mb-3 mt-12 text-sm font-semibold tracking-widest text-white/40">JUGADOS</h2>
-            <ul className="flex flex-col gap-2">
-              {past.map((m, i) => (
-                <li key={m.id}>
-                  <Link
-                    href={`/o/${org.slug}/partidos/${m.id}`}
-                    className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm text-white/60 transition hover:bg-white/5"
+        {table.length > 0 && (
+          <section className="mt-12">
+            <h2 className="mb-3 text-sm font-semibold tracking-widest text-white/40">TABLA DE JUGADORES</h2>
+            <div className="glass overflow-hidden rounded-3xl">
+              <div className="grid grid-cols-[1fr_repeat(4,2.2rem)_3.5rem] items-center gap-1 border-b border-white/10 px-4 py-2 text-xs font-semibold text-white/40 sm:grid-cols-[1fr_repeat(4,2.5rem)_8rem_4rem]">
+                <span>JUGADOR</span>
+                <span className="text-center">PJ</span>
+                <span className="text-center text-neon">G</span>
+                <span className="text-center">E</span>
+                <span className="text-center text-red-300">P</span>
+                <span className="hidden sm:block">ÚLTIMOS</span>
+                <span className="text-center">RACHA</span>
+              </div>
+              <ol>
+                {table.map((row, i) => (
+                  <li
+                    key={row.id}
+                    className="grid grid-cols-[1fr_repeat(4,2.2rem)_3.5rem] items-center gap-1 px-4 py-2.5 text-sm odd:bg-white/[0.03] sm:grid-cols-[1fr_repeat(4,2.5rem)_8rem_4rem]"
                   >
-                    <span>
-                      {formatMatchDate(m.startsAt)} · {formatTime(m.startsAt)}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="w-4 shrink-0 text-xs text-white/40 tabular-nums">{i + 1}</span>
+                      <Avatar name={row.name} photoUrl={row.photoUrl} size={28} />
+                      <span className="truncate font-semibold">{row.label}</span>
                     </span>
-                    <span className="flex items-center gap-3">
-                      {mvpLabel(i) && <span className="font-semibold text-gold-300">⭐ {mvpLabel(i)}</span>}
-                      {m._count.signups} jugadores
+                    <span className="text-center tabular-nums text-white/60">{row.r.played}</span>
+                    <span className="text-center font-bold tabular-nums text-neon">{row.r.w}</span>
+                    <span className="text-center tabular-nums">{row.r.d}</span>
+                    <span className="text-center tabular-nums text-red-300">{row.r.l}</span>
+                    <span className="hidden sm:block">
+                      <FormDots form={row.r.form} />
                     </span>
-                  </Link>
-                </li>
-              ))}
+                    <span className="flex justify-center">
+                      <Streak streak={row.r.streak} size={18} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        )}
+
+        {past.length > 0 && (
+          <section className="mt-12">
+            <h2 className="mb-3 text-sm font-semibold tracking-widest text-white/40">HISTORIAL</h2>
+            <ul className="flex flex-col gap-2">
+              {past.map((m, i) => {
+                const has = m.goalsA !== null && m.goalsB !== null;
+                const win = has ? (m.goalsA === m.goalsB ? -1 : m.goalsA! > m.goalsB! ? 0 : 1) : null;
+                return (
+                  <li key={m.id}>
+                    <Link
+                      href={`/o/${org.slug}/partidos/${m.id}`}
+                      className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm transition hover:border-white/30"
+                    >
+                      <span className="text-white/70">
+                        {formatMatchDate(m.startsAt)} · {formatTime(m.startsAt)}
+                        <span className="block text-xs text-white/40">
+                          {m._count.signups} jugadores{mvpLabel(i) && <span className="font-semibold text-gold-300"> · ⭐ {mvpLabel(i)}</span>}
+                        </span>
+                      </span>
+                      {has ? (
+                        <span className="flex items-center gap-2 font-semibold">
+                          <span className={win === 0 ? "text-neon" : "text-white/50"}>Verdes{win === 0 && " 🏆"}</span>
+                          <span className="rounded-xl bg-black/30 px-3 py-1 font-[family-name:var(--font-display)] text-2xl tabular-nums tracking-wider">
+                            {m.goalsA} – {m.goalsB}
+                          </span>
+                          <span className={win === 1 ? "text-cyan-300" : "text-white/50"}>{win === 1 && "🏆 "}Celestes</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs text-white/40">{m.drawnAt ? "Sin resultado" : "Sin equipos"}</span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
-          </>
+          </section>
         )}
       </main>
     </>

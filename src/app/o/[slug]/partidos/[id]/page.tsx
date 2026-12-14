@@ -81,6 +81,8 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
             address: match.address,
             maxPlayers: match.maxPlayers,
             drawn: Boolean(match.drawnAt),
+            goalsA: match.goalsA,
+            goalsB: match.goalsB,
           }}
           signed={signed}
           others={others}

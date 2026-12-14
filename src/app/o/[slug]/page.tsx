@@ -8,6 +8,7 @@ import { PlayersGrid } from "./players-grid";
 import { ratingsForOrg, votedTargetIds } from "@/lib/stats";
 import { displayNames } from "@/lib/names";
 import { mvpCountsForOrg, pendingMvpMatches } from "@/lib/mvp";
+import { recordsForOrg } from "@/lib/records";
 import { formatMatchDate, formatTime, hasStarted, recentCutoff } from "@/lib/datetime";
 
 export default function OrgPage({ params }: PageProps<"/o/[slug]">) {
@@ -22,7 +23,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
   const { slug } = await params;
   const { user, org, membership, isOrganizer } = await requireMembership(slug);
 
-  const [members, myOrgCount, ratings, voted, nextMatch, mvpCounts, mvpPending] = await Promise.all([
+  const [members, myOrgCount, ratings, voted, nextMatch, mvpCounts, mvpPending, records] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
@@ -38,6 +39,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     }),
     mvpCountsForOrg(org.id),
     membership ? pendingMvpMatches(membership.id) : Promise.resolve([]),
+    recordsForOrg(org.id),
   ]);
 
   const names = displayNames(members.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
@@ -55,6 +57,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     canVote: Boolean(membership),
     iVoted: voted.has(m.id),
     mvps: mvpCounts.get(m.id) ?? 0,
+    record: records.get(m.id) ?? null,
   }));
   const pending = players.filter((p) => p.canVote && !p.iVoted);
 

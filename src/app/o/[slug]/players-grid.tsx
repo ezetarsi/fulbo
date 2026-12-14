@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LayoutGroup, motion } from "motion/react";
 import { PlayerCard, fmt } from "@/components/player-card";
 import { MyPhoto } from "@/components/my-photo";
+import { streakLabel } from "@/components/streak";
 
 type Player = {
   id: string;
@@ -20,6 +21,7 @@ type Player = {
   canVote: boolean;
   iVoted: boolean;
   mvps: number;
+  record: { played: number; w: number; d: number; l: number; streak: { kind: "W" | "D" | "L"; n: number } | null } | null;
 };
 
 type StatKey = "tiro" | "pase" | "gambeta" | "ritmo";
@@ -145,12 +147,15 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
           position={p.position}
           stats={p.stats}
           mvps={p.mvps}
+          streak={p.record?.streak}
           badge={p.canVote && !p.iVoted ? "VOTAR" : p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
           details={[
             { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },
             { label: "Desde", value: p.since },
             { label: "Votos", value: p.votes === 0 ? "sin votos" : String(p.votes) },
             { label: "MVP", value: p.mvps === 0 ? "todavía no" : `⭐ ${p.mvps} ${p.mvps === 1 ? "vez" : "veces"}` },
+            { label: "Récord", value: p.record ? `${p.record.w}G · ${p.record.d}E · ${p.record.l}P` : "sin partidos" },
+            ...(p.record ? [{ label: "Racha", value: streakLabel(p.record.streak) }] : []),
           ]}
         />
         <span className="max-w-[200px] truncate text-center text-xs text-white/50">

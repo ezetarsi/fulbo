@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Avatar } from "@/components/avatar";
 import { fmt } from "@/components/player-card";
 import { callAction } from "@/lib/call-action";
-import { deleteMatch, drawTeams, toggleMySignup, toggleSignupFor, updateMatchPlace, voteMvp, type MatchResult } from "@/app/actions/matches";
+import { deleteMatch, drawTeams, setResult, toggleMySignup, toggleSignupFor, updateMatchPlace, voteMvp, type MatchResult } from "@/app/actions/matches";
 
 export type RoomPlayer = {
   membershipId: string;
@@ -60,7 +60,7 @@ export function MatchRoom({
   mvp,
 }: {
   slug: string;
-  match: { id: string; dateLabel: string; timeLabel: string; startsAt: string; location: string | null; address: string | null; maxPlayers: number; drawn: boolean };
+  match: { id: string; dateLabel: string; timeLabel: string; startsAt: string; location: string | null; address: string | null; maxPlayers: number; drawn: boolean; goalsA: number | null; goalsB: number | null };
   signed: Signed[];
   others: RoomPlayer[];
   canSignUp: boolean;
@@ -138,6 +138,17 @@ export function MatchRoom({
         </div>
       </motion.section>
 
+      {match.drawn && mvp.window !== "not_started" && (match.goalsA !== null || isOrganizer) && (
+        <ResultSection
+          key={`${match.goalsA}-${match.goalsB}`}
+          goalsA={match.goalsA}
+          goalsB={match.goalsB}
+          isOrganizer={isOrganizer}
+          pending={pending}
+          onSave={(a, b) => run(() => setResult(slug, match.id, a, b))}
+        />
+      )}
+
       <PlaceSection slug={slug} match={match} isOrganizer={isOrganizer} />
 
       {mvp.window !== "not_started" && signed.length > 1 && (
@@ -155,7 +166,7 @@ export function MatchRoom({
         <section key={drawKey}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-[family-name:var(--font-display)] text-4xl tracking-wide">Equipos</h2>
-            {isOrganizer && (
+            {isOrganizer && match.goalsA === null && (
               <DrawButton pending={pending} label="Volver a sortear" onClick={() => run(() => drawTeams(slug, match.id), () => setDrawKey((k) => k + 1))} />
             )}
           </div>
@@ -616,5 +627,126 @@ function PlaceSection({
         </a>
       )}
     </motion.section>
+  );
+}
+
+function ResultSection({
+  goalsA,
+  goalsB,
+  isOrganizer,
+  pending,
+  onSave,
+}: {
+  goalsA: number | null;
+  goalsB: number | null;
+  isOrganizer: boolean;
+  pending: boolean;
+  onSave: (a: number | null, b: number | null) => void;
+}) {
+  const has = goalsA !== null && goalsB !== null;
+  const [editing, setEditing] = useState(!has);
+  const [a, setA] = useState(goalsA ?? 0);
+  const [b, setB] = useState(goalsB ?? 0);
+  const shownA = editing ? a : goalsA ?? 0;
+  const shownB = editing ? b : goalsB ?? 0;
+  const winner = !has || editing ? null : goalsA === goalsB ? -1 : goalsA! > goalsB! ? 0 : 1;
+
+  return (
+    <motion.section initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass relative overflow-hidden rounded-3xl p-6">
+      {winner !== null && winner >= 0 && (
+        <div className="absolute -top-16 h-48 w-48 rounded-full blur-3xl" style={{ background: TEAMS[winner]!.soft, [winner === 0 ? "left" : "right"]: -20 }} aria-hidden />
+      )}
+      <p className="relative mb-3 text-center text-xs font-semibold tracking-widest text-white/50">
+        {has && !editing ? "RESULTADO FINAL" : "CARGÁ EL RESULTADO"}
+      </p>
+      <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        {[0, 1].map((t) => {
+          const goals = t === 0 ? shownA : shownB;
+          const set = t === 0 ? setA : setB;
+          const meta = TEAMS[t]!;
+          const won = winner === t;
+          return (
+            <div key={t} className={`flex flex-col items-center gap-2 ${t === 1 ? "col-start-3" : ""}`}>
+              <span className="text-sm font-bold tracking-widest" style={{ color: meta.color }}>
+                {meta.name.toUpperCase()} {won && <motion.span initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} className="inline-block">🏆</motion.span>}
+              </span>
+              <div className="flex items-center gap-2">
+                {editing && isOrganizer && (
+                  <StepButton label={`Restar gol a ${meta.name}`} onClick={() => set((g) => Math.max(0, g - 1))}>
+                    −
+                  </StepButton>
+                )}
+                <motion.span
+                  key={goals}
+                  initial={{ y: -14, opacity: 0, scale: 1.3 }}
+                  animate={{ y: 0, opacity: 1, scale: 1 }}
+                  className="w-16 text-center font-[family-name:var(--font-display)] text-7xl leading-none tabular-nums"
+                  style={{ color: won || winner === null || winner === -1 ? "white" : "rgba(255,255,255,0.45)", textShadow: won ? `0 0 24px ${meta.color}` : undefined }}
+                >
+                  {goals}
+                </motion.span>
+                {editing && isOrganizer && (
+                  <StepButton label={`Sumar gol a ${meta.name}`} onClick={() => set((g) => Math.min(99, g + 1))}>
+                    +
+                  </StepButton>
+                )}
+              </div>
+            </div>
+          );
+        }).flatMap((col, i) => (i === 0 ? [col, <span key="dash" className="font-[family-name:var(--font-display)] text-4xl text-white/30">–</span>] : [col]))}
+      </div>
+      {winner === -1 && <p className="relative mt-3 text-center font-semibold text-white/70">🤝 Empate</p>}
+      {isOrganizer && (
+        <div className="relative mt-5 flex flex-wrap justify-center gap-2">
+          {editing ? (
+            <>
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                disabled={pending}
+                onClick={() => onSave(a, b)}
+                className="rounded-2xl bg-neon px-5 py-2.5 font-bold text-pitch-950 shadow-[0_10px_30px_-10px_rgba(57,255,136,0.8)] disabled:opacity-50"
+              >
+                {pending ? "Guardando…" : "Guardar resultado"}
+              </motion.button>
+              {has && (
+                <button onClick={() => setEditing(false)} className="rounded-2xl px-4 py-2.5 text-sm text-white/60 hover:bg-white/10">
+                  Cancelar
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  setA(goalsA ?? 0);
+                  setB(goalsB ?? 0);
+                  setEditing(true);
+                }}
+                className="rounded-2xl bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15"
+              >
+                Editar resultado
+              </button>
+              <button disabled={pending} onClick={() => onSave(null, null)} className="rounded-2xl px-4 py-2 text-sm text-white/50 hover:bg-red-500/20 hover:text-red-200">
+                Borrar
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+function StepButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.85 }}
+      onClick={onClick}
+      aria-label={label}
+      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-2xl font-bold hover:bg-white/20"
+    >
+      {children}
+    </motion.button>
   );
 }

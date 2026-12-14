@@ -94,6 +94,8 @@ model Match {
   maxPlayers     Int           @default(10)
   createdById    String?
   drawnAt        DateTime?
+  goalsA         Int?
+  goalsB         Int?
   createdAt      DateTime      @default(now())
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy      Membership?   @relation(fields: [createdById], references: [id], onDelete: SetNull)

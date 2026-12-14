@@ -73,7 +73,7 @@ async function matchInOrg(slug: string, matchId: string) {
 async function resetDraw(matchId: string) {
   await db.$transaction([
     db.matchSignup.updateMany({ where: { matchId }, data: { team: null } }),
-    db.match.update({ where: { id: matchId }, data: { drawnAt: null } }),
+    db.match.update({ where: { id: matchId }, data: { drawnAt: null, goalsA: null, goalsB: null } }),
   ]);
 }
 
@@ -134,10 +134,24 @@ export async function drawTeams(slug: string, matchId: string): Promise<MatchRes
   await db.$transaction([
     db.matchSignup.updateMany({ where: { id: { in: split.a } }, data: { team: 0 } }),
     db.matchSignup.updateMany({ where: { id: { in: split.b } }, data: { team: 1 } }),
-    db.match.update({ where: { id: match.id }, data: { drawnAt: new Date() } }),
+    db.match.update({ where: { id: match.id }, data: { drawnAt: new Date(), goalsA: null, goalsB: null } }),
   ]);
   refresh(slug);
   return { ok: true, message: "¡Equipos armados!" };
+}
+
+/** Carga (o borra, con null) el resultado. Solo organizadores, con equipos armados y el partido ya empezado. */
+export async function setResult(slug: string, matchId: string, goalsA: number | null, goalsB: number | null): Promise<MatchResult> {
+  const { match, isOrganizer } = await matchInOrg(slug, matchId);
+  if (!isOrganizer) return { ok: false, message: "Solo el organizador carga el resultado." };
+  if (!match.drawnAt) return { ok: false, message: "Primero armá los equipos." };
+  if (match.startsAt.getTime() > Date.now()) return { ok: false, message: "El resultado se carga cuando empieza el partido." };
+  const clear = goalsA === null || goalsB === null;
+  const valid = (g: number | null) => g !== null && Number.isInteger(g) && g >= 0 && g <= 99;
+  if (!clear && (!valid(goalsA) || !valid(goalsB))) return { ok: false, message: "Los goles van de 0 a 99." };
+  await db.match.update({ where: { id: match.id }, data: clear ? { goalsA: null, goalsB: null } : { goalsA, goalsB } });
+  refresh(slug);
+  return { ok: true, message: clear ? "Resultado borrado." : "¡Resultado cargado!" };
 }
 
 export async function deleteMatch(slug: string, matchId: string): Promise<MatchResult> {
