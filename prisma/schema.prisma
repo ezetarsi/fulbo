@@ -90,6 +90,7 @@ model Match {
   organizationId String
   startsAt       DateTime
   location       String?
+  address        String?
   maxPlayers     Int           @default(10)
   createdById    String?
   drawnAt        DateTime?

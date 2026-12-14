@@ -4,7 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Avatar } from "@/components/avatar";
 import { fmt } from "@/components/player-card";
-import { deleteMatch, drawTeams, toggleMySignup, toggleSignupFor, voteMvp, type MatchResult } from "@/app/actions/matches";
+import { callAction } from "@/lib/call-action";
+import { deleteMatch, drawTeams, toggleMySignup, toggleSignupFor, updateMatchPlace, voteMvp, type MatchResult } from "@/app/actions/matches";
 
 export type RoomPlayer = {
   membershipId: string;
@@ -59,7 +60,7 @@ export function MatchRoom({
   mvp,
 }: {
   slug: string;
-  match: { id: string; dateLabel: string; timeLabel: string; startsAt: string; location: string | null; maxPlayers: number; drawn: boolean };
+  match: { id: string; dateLabel: string; timeLabel: string; startsAt: string; location: string | null; address: string | null; maxPlayers: number; drawn: boolean };
   signed: Signed[];
   others: RoomPlayer[];
   canSignUp: boolean;
@@ -83,7 +84,7 @@ export function MatchRoom({
 
   function run(fn: () => Promise<MatchResult | void>, after?: () => void) {
     startTransition(async () => {
-      const res = await fn();
+      const res = await callAction(fn);
       if (res) setToast(res);
       if (res?.ok) after?.();
     });
@@ -136,6 +137,8 @@ export function MatchRoom({
           </div>
         </div>
       </motion.section>
+
+      <PlaceSection slug={slug} match={match} isOrganizer={isOrganizer} />
 
       {mvp.window !== "not_started" && signed.length > 1 && (
         <MvpSection
@@ -488,6 +491,129 @@ function MvpSection({
             </button>
           )}
         </div>
+      )}
+    </motion.section>
+  );
+}
+
+function mapsLink(address: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
+
+function PlaceSection({
+  slug,
+  match,
+  isOrganizer,
+}: {
+  slug: string;
+  match: { id: string; location: string | null; address: string | null };
+  isOrganizer: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [location, setLocation] = useState(match.location ?? "");
+  const [address, setAddress] = useState(match.address ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  if (!match.address && !isOrganizer) return null;
+
+  function save() {
+    setError(null);
+    startTransition(async () => {
+      const res = await callAction(() => updateMatchPlace(slug, match.id, location, address));
+      if (res.ok) setEditing(false);
+      else setError(res.message);
+    });
+  }
+
+  function startEdit() {
+    setLocation(match.location ?? "");
+    setAddress(match.address ?? "");
+    setError(null);
+    setEditing(true);
+  }
+
+  const inputCls = "w-full rounded-xl bg-black/30 px-4 py-3 outline-none ring-1 ring-white/10 focus:ring-neon";
+
+  return (
+    <motion.section initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="glass overflow-hidden rounded-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-widest text-white/50">DÓNDE SE JUEGA</p>
+          <p className="truncate font-semibold">{match.location ?? "Lugar a definir"}</p>
+          {match.address ? (
+            <p className="truncate text-sm text-white/60">📍 {match.address}</p>
+          ) : (
+            <p className="text-sm text-white/40">Sin dirección todavía.</p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {match.address && (
+            <motion.a
+              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.03 }}
+              href={mapsLink(match.address)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-2xl bg-neon px-4 py-2.5 text-sm font-bold text-pitch-950 shadow-[0_10px_30px_-10px_rgba(57,255,136,0.8)]"
+            >
+              Abrir en Google Maps ↗
+            </motion.a>
+          )}
+          {isOrganizer && !editing && (
+            <button onClick={startEdit} className="rounded-2xl bg-white/10 px-4 py-2.5 text-sm font-semibold hover:bg-white/15">
+              {match.address ? "Editar" : "+ Agregar dirección"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {editing && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-col gap-3 px-5 pb-5">
+              <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={80} placeholder="Lugar (ej: Cancha 3, Club Ferro)" aria-label="Lugar" className={inputCls} />
+              <input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                maxLength={160}
+                placeholder="📍 Dirección (ej: Av. Corrientes 1234, CABA)"
+                aria-label="Dirección"
+                className={inputCls}
+              />
+              {error && <p role="alert" className="rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{error}</p>}
+              <div className="flex gap-2">
+                <button onClick={save} disabled={pending} className="rounded-2xl bg-neon px-5 py-2.5 font-bold text-pitch-950 disabled:opacity-50">
+                  {pending ? "Guardando…" : "Guardar"}
+                </button>
+                <button onClick={() => setEditing(false)} className="rounded-2xl px-4 py-2.5 text-sm text-white/60 hover:bg-white/10">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {match.address && (
+        <a href={mapsLink(match.address)} target="_blank" rel="noopener noreferrer" className="group relative block h-64 sm:h-80" aria-label="Ver en Google Maps">
+          <iframe
+            key={match.address}
+            title={`Mapa: ${match.address}`}
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(match.address)}&z=16&output=embed`}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="pointer-events-none h-full w-full border-0 [filter:invert(0.9)_hue-rotate(180deg)_saturate(0.8)] transition duration-500 group-hover:[filter:none]"
+          />
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-pitch-950/90 to-transparent p-4 text-sm font-semibold text-white/80">
+            Tocá el mapa para abrir en Google Maps
+          </span>
+        </a>
       )}
     </motion.section>
   );

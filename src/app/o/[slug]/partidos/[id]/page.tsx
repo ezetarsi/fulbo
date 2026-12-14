@@ -78,6 +78,7 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
             timeLabel: formatTime(match.startsAt),
             startsAt: match.startsAt.toISOString(),
             location: match.location,
+            address: match.address,
             maxPlayers: match.maxPlayers,
             drawn: Boolean(match.drawnAt),
           }}

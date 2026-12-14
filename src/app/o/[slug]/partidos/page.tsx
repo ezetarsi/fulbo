@@ -88,6 +88,7 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">{formatMatchDate(m.startsAt)}</p>
                       <p className="truncate text-sm text-white/60">{m.location ?? "Lugar a definir"}</p>
+                      {m.address && <p className="truncate text-xs text-white/40">📍 {m.address}</p>}
                     </div>
                     <div className="flex items-center gap-2 text-sm">
                       {m.drawnAt && <span className="rounded-full bg-cyan-400/15 px-2.5 py-1 text-xs font-bold text-cyan-300">EQUIPOS LISTOS</span>}

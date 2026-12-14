@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { DateTimePicker } from "@/components/date-time-picker";
 import { createMatch } from "@/app/actions/matches";
+import { callAction } from "@/lib/call-action";
 
 const CUPOS = [10, 12, 14, 16];
 
@@ -12,6 +13,7 @@ export function NewMatch({ slug }: { slug: string }) {
   const [day, setDay] = useState<Date | null>(null);
   const [time, setTime] = useState("21:00");
   const [location, setLocation] = useState("");
+  const [address, setAddress] = useState("");
   const [cupo, setCupo] = useState(10);
   const [joinMe, setJoinMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,11 +28,12 @@ export function NewMatch({ slug }: { slug: string }) {
     const form = new FormData();
     form.set("startsAt", startsAt.toISOString());
     form.set("location", location);
+    form.set("address", address);
     form.set("maxPlayers", String(cupo));
     if (joinMe) form.set("joinMe", "1");
     setError(null);
     startTransition(async () => {
-      const res = await createMatch(slug, form);
+      const res = await callAction(() => createMatch(slug, form));
       if (res && !res.ok) setError(res.message);
     });
   }
@@ -101,6 +104,14 @@ export function NewMatch({ slug }: { slug: string }) {
                   ))}
                 </div>
               </div>
+              <input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                maxLength={160}
+                placeholder="📍 Dirección (ej: Av. Corrientes 1234, CABA)"
+                aria-label="Dirección"
+                className="mt-3 w-full rounded-xl bg-black/30 px-4 py-3 outline-none ring-1 ring-white/10 focus:ring-neon"
+              />
               <label className="mt-3 flex items-center gap-2 text-sm text-white/70">
                 <input type="checkbox" checked={joinMe} onChange={(e) => setJoinMe(e.target.checked)} className="accent-[#39ff88]" />
                 Anotarme yo también

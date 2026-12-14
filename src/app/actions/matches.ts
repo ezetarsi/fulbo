@@ -22,6 +22,7 @@ export async function createMatch(slug: string, form: FormData): Promise<MatchRe
   const { org, membership } = await requireOrganizer(slug);
   const startsAt = new Date(String(form.get("startsAt") ?? ""));
   const location = String(form.get("location") ?? "").trim().slice(0, 80) || null;
+  const address = String(form.get("address") ?? "").trim().slice(0, 160) || null;
   const maxPlayers = Number(form.get("maxPlayers"));
   const joinMe = form.get("joinMe") === "1";
 
@@ -36,6 +37,7 @@ export async function createMatch(slug: string, form: FormData): Promise<MatchRe
       organizationId: org.id,
       startsAt,
       location,
+      address,
       maxPlayers,
       createdById: membership?.id ?? null,
       signups: joinMe && membership ? { create: { membershipId: membership.id } } : undefined,
@@ -43,6 +45,18 @@ export async function createMatch(slug: string, form: FormData): Promise<MatchRe
   });
   refresh(slug);
   redirect(`/o/${slug}/partidos/${match.id}`);
+}
+
+/** Cambia el lugar y la dirección de un partido (solo organizadores). */
+export async function updateMatchPlace(slug: string, matchId: string, location: string, address: string): Promise<MatchResult> {
+  const { org } = await requireOrganizer(slug);
+  const res = await db.match.updateMany({
+    where: { id: matchId, organizationId: org.id },
+    data: { location: location.trim().slice(0, 80) || null, address: address.trim().slice(0, 160) || null },
+  });
+  if (res.count === 0) return { ok: false, message: "Partido no encontrado." };
+  refresh(slug);
+  return { ok: true, message: "Lugar actualizado." };
 }
 
 async function matchInOrg(slug: string, matchId: string) {

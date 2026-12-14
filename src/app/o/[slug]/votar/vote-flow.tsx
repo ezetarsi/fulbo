@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { PlayerCard } from "@/components/player-card";
 import { submitVote } from "@/app/actions/votes";
+import { callAction } from "@/lib/call-action";
 
 type Stats = { tiro: number; pase: number; gambeta: number; ritmo: number };
 type Draft = { [K in keyof Stats]: number | null };
@@ -113,7 +114,7 @@ function Flow({
     if (!isComplete(values)) return setError("Puntuá las 4 stats del 1 al 10.");
     const stats = values;
     startTransition(async () => {
-      const res = await submitVote(slug, current.id, stats);
+      const res = await callAction(() => submitVote(slug, current.id, stats));
       if (!res.ok) return setError(res.message);
       if (!current.myVote) setVoted((v) => v + 1);
       current.myVote = stats;

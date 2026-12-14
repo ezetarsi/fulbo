@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { callAction } from "@/lib/call-action";
 import { AnimatePresence, motion } from "motion/react";
 import { addMember, removeMember, resetPin, toggleRole, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
@@ -35,7 +36,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
 
   async function save(form: FormData) {
     const res =
-      editing === "new" ? await addMember(slug, form) : await updatePlayer(slug, (editing as Row).id, form);
+      await callAction(() => (editing === "new" ? addMember(slug, form) : updatePlayer(slug, (editing as Row).id, form)));
     if (res.ok) {
       setEditing(null);
       setToast(res);
