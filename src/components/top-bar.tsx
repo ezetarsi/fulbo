@@ -15,7 +15,7 @@ export function TopBar({
   isOrganizer?: boolean;
 }) {
   return (
-    <header className="glass sticky top-3 z-20 mx-auto mt-3 flex w-[calc(100%-1.5rem)] max-w-6xl items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+    <header style={{ background: "linear-gradient(160deg, rgba(10,32,22,0.92), rgba(4,17,11,0.88))" }} className="glass sticky top-3 z-30 mx-auto mt-3 flex w-[calc(100%-1.5rem)] max-w-6xl items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <Link href={org ? `/o/${org.slug}` : "/"} className="text-2xl leading-none sm:text-3xl">
           <Logo />

@@ -95,11 +95,29 @@ export function PlayerCard({
           >
             <motion.div className="card-glare pointer-events-none absolute inset-0" style={{ x: glareX }} />
 
-            <div className="absolute left-[7%] top-[8%] z-10 flex flex-col items-center leading-none">
+            {/* Foto a la derecha, como en las cartas FIFA: la media y la posición quedan libres a la izquierda. */}
+            <div
+              className="absolute right-[6%] top-[9%] h-[47%] w-[62%] overflow-hidden"
+              style={{
+                maskImage: "linear-gradient(to bottom, black 72%, transparent 100%)",
+                WebkitMaskImage: "linear-gradient(to bottom, black 72%, transparent 100%)",
+              }}
+            >
+              {photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={photoUrl} alt={name} className="h-full w-full rounded-t-2xl object-cover object-[50%_20%]" draggable={false} />
+              ) : (
+                <div className="flex h-full w-full items-end justify-center">
+                  <span className="font-[family-name:var(--font-display)] text-6xl opacity-30">{initials(name)}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="absolute left-[7%] top-[8%] z-10 flex w-[24%] flex-col items-center leading-none">
               <span className={`font-[family-name:var(--font-display)] ${overall !== null && !Number.isInteger(overall) ? "text-3xl" : "text-4xl"}`}>
                 {overall !== null ? fmt(overall) : "?"}
               </span>
-              <span className="mt-0.5 text-[10px] font-bold tracking-widest opacity-70">
+              <span className="mt-1 w-full border-t border-black/20 pt-1 text-center text-[10px] font-bold tracking-widest opacity-70">
                 {position ?? (overall !== null ? "PROM" : "S/V")}
               </span>
               {mvps > 0 && (
@@ -113,23 +131,12 @@ export function PlayerCard({
             </div>
 
             {badge && (
-              <span className="absolute right-[8%] top-[8%] rounded-full bg-pitch-950/85 px-2 py-0.5 text-[9px] font-bold tracking-wider text-neon">
+              <span className="absolute right-[8%] top-[6%] z-10 rounded-full shadow bg-pitch-950/85 px-2 py-0.5 text-[9px] font-bold tracking-wider text-neon">
                 {badge}
               </span>
             )}
 
-            <div className="absolute left-1/2 top-[14%] h-[40%] w-[58%] -translate-x-1/2 overflow-hidden rounded-b-[40%]">
-              {photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={photoUrl} alt={name} className="h-full w-full object-cover object-top" draggable={false} />
-              ) : (
-                <div className="flex h-full w-full items-end justify-center bg-gradient-to-b from-transparent to-black/10">
-                  <span className="font-[family-name:var(--font-display)] text-6xl opacity-30">{initials(name)}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="absolute inset-x-[8%] top-[56%] border-b border-black/20 pb-1 text-center">
+            <div className="absolute inset-x-[8%] top-[56%] z-10 border-b border-black/20 pb-1 text-center">
               <span
                 className={`block truncate font-[family-name:var(--font-display)] tracking-wide ${
                   display.length > 13 ? "text-base" : display.length > 9 ? "text-xl" : "text-2xl"
@@ -139,7 +146,7 @@ export function PlayerCard({
               </span>
             </div>
 
-            <div className="absolute inset-x-[14%] top-[70%] grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm">
+            <div className="absolute inset-x-[14%] top-[70%] z-10 grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm">
               {STAT_LABELS.map(([key, label]) => (
                 <div key={key} className="flex items-baseline gap-1.5">
                   <span className="font-[family-name:var(--font-display)] text-xl leading-none">{typeof stats?.[key] === "number" ? fmt(stats[key]!) : "–"}</span>
