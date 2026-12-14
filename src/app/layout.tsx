@@ -19,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-AR" className={`${sans.variable} ${display.variable} h-full antialiased`}>
       <body className="pitch-bg min-h-full flex flex-col">
-        <MatchBackground className="opacity-60" />
+        <MatchBackground />
         <div className="relative flex min-h-full flex-1 flex-col">{children}</div>
       </body>
     </html>

@@ -39,8 +39,9 @@ function makePlayers(): Player[] {
   return players;
 }
 
-export function MatchBackground({ className = "" }: { className?: string }) {
+export function MatchBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -408,5 +409,11 @@ export function MatchBackground({ className = "" }: { className?: string }) {
     };
   }, []);
 
-  return <canvas ref={canvasRef} aria-hidden className={`pointer-events-none fixed inset-0 h-full w-full ${className}`} />;
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden
+      className="match-bg pointer-events-none fixed inset-0 h-full w-full"
+    />
+  );
 }
