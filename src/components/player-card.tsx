@@ -5,7 +5,7 @@ import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { initials } from "@/lib/format";
 import { positionLabel } from "@/lib/positions";
 
-export type CardStats = { tiro: number; pase: number; gambeta: number; ritmo: number } | null;
+export type CardStats = Partial<Record<"tiro" | "pase" | "gambeta" | "ritmo", number | null>> | null;
 
 const STAT_LABELS: [keyof NonNullable<CardStats>, string][] = [
   ["tiro", "TIR"],
@@ -49,7 +49,8 @@ export function PlayerCard({
   const rotateY = useSpring(useTransform(x, [0, 1], [-12, 12]), { stiffness: 200, damping: 18 });
   const glareX = useTransform(x, [0, 1], ["-60%", "60%"]);
 
-  const overall = stats ? Math.round((stats.tiro + stats.pase + stats.gambeta + stats.ritmo) / 4) : null;
+  const complete = stats && STAT_LABELS.every(([k]) => typeof stats[k] === "number") ? (stats as Record<string, number>) : null;
+  const overall = complete ? Math.round(((complete.tiro! + complete.pase! + complete.gambeta! + complete.ritmo!) / 4) * 10) / 10 : null;
   const display = (nickname || name.split(" ")[0] || name).toUpperCase();
 
   return (
@@ -91,10 +92,12 @@ export function PlayerCard({
           >
             <motion.div className="card-glare pointer-events-none absolute inset-0" style={{ x: glareX }} />
 
-            <div className="absolute left-[9%] top-[8%] flex flex-col items-center leading-none">
-              <span className="font-[family-name:var(--font-display)] text-4xl">{overall ?? "?"}</span>
+            <div className="absolute left-[7%] top-[8%] z-10 flex flex-col items-center leading-none">
+              <span className={`font-[family-name:var(--font-display)] ${overall !== null && !Number.isInteger(overall) ? "text-3xl" : "text-4xl"}`}>
+                {overall !== null ? fmt(overall) : "?"}
+              </span>
               <span className="mt-0.5 text-[10px] font-bold tracking-widest opacity-70">
-                {position ?? (overall ? "MED" : "S/V")}
+                {position ?? (overall !== null ? "PROM" : "S/V")}
               </span>
             </div>
 
@@ -122,7 +125,7 @@ export function PlayerCard({
             <div className="absolute inset-x-[14%] top-[70%] grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm">
               {STAT_LABELS.map(([key, label]) => (
                 <div key={key} className="flex items-baseline gap-1.5">
-                  <span className="font-[family-name:var(--font-display)] text-xl leading-none">{stats ? stats[key] : "–"}</span>
+                  <span className="font-[family-name:var(--font-display)] text-xl leading-none">{typeof stats?.[key] === "number" ? fmt(stats[key]!) : "–"}</span>
                   <span className="text-[11px] font-bold opacity-70">{label}</span>
                 </div>
               ))}
@@ -149,6 +152,11 @@ export function PlayerCard({
       </motion.div>
     </motion.div>
   );
+}
+
+/** 7 → "7", 7.25 → "7,3" */
+export function fmt(n: number) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ",");
 }
 
 function Row({ label, value }: { label: string; value: string }) {

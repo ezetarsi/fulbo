@@ -23,6 +23,7 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
     where: { personId: user.id },
     orderBy: { organization: { name: "asc" } },
     include: {
+      _count: { select: { votesGiven: true } },
       organization: {
         include: {
           _count: { select: { memberships: true } },
@@ -52,6 +53,7 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
     role: m.role,
     memberCount: m.organization._count.memberships,
     preview: m.organization.memberships.map((pm) => ({ name: pm.person.name, photoUrl: pm.person.photoUrl })),
+    pending: Math.max(0, m.organization._count.memberships - 1 - m._count.votesGiven),
   }));
 
   return (

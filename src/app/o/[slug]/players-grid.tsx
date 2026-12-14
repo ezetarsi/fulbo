@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { PlayerCard } from "@/components/player-card";
 
 type Player = {
@@ -11,30 +12,45 @@ type Player = {
   isMe: boolean;
   isOrganizer: boolean;
   since: string;
+  stats: { tiro: number; pase: number; gambeta: number; ritmo: number } | null;
+  votes: number;
+  canVote: boolean;
+  iVoted: boolean;
 };
 
-export function PlayersGrid({ players }: { players: Player[]; orgName?: string }) {
+export function PlayersGrid({ players, slug }: { players: Player[]; slug: string }) {
   if (players.length === 0) {
     return <p className="py-20 text-center text-white/50">Todavía no hay jugadores.</p>;
   }
   return (
     <div className="grid grid-cols-2 justify-items-center gap-6 sm:grid-cols-3 lg:grid-cols-5">
       {players.map((p, i) => (
+        <div key={p.id} className="flex w-full flex-col items-center gap-2">
         <PlayerCard
-          key={p.id}
           index={i}
           name={p.name}
           nickname={p.nickname}
           photoUrl={p.photoUrl}
           position={p.position}
-          stats={null}
-          badge={p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
+          stats={p.stats}
+          badge={p.isMe ? "VOS" : p.canVote && !p.iVoted ? "VOTAR" : p.isOrganizer ? "ORG" : undefined}
           details={[
             { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },
             { label: "Desde", value: p.since },
-            { label: "Votos", value: "pendiente" },
+            { label: "Votos", value: p.votes === 0 ? "sin votos" : String(p.votes) },
           ]}
         />
+        {p.canVote && (
+          <Link
+            href={`/o/${slug}/votar?p=${p.id}`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+              p.iVoted ? "text-white/40 hover:bg-white/10 hover:text-white" : "bg-neon/15 text-neon hover:bg-neon/25"
+            }`}
+          >
+            {p.iVoted ? "Cambiar mi voto" : "Votar"}
+          </Link>
+        )}
+        </div>
       ))}
     </div>
   );

@@ -5,6 +5,7 @@ import { requireMembership } from "@/lib/auth";
 import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { PlayersGrid } from "./players-grid";
+import { ratingsForOrg, votedTargetIds } from "@/lib/stats";
 
 export default function OrgPage({ params }: PageProps<"/o/[slug]">) {
   return (
@@ -16,15 +17,17 @@ export default function OrgPage({ params }: PageProps<"/o/[slug]">) {
 
 async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"] }) {
   const { slug } = await params;
-  const { user, org, isOrganizer } = await requireMembership(slug);
+  const { user, org, membership, isOrganizer } = await requireMembership(slug);
 
-  const [members, myOrgCount] = await Promise.all([
+  const [members, myOrgCount, ratings, voted] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
       include: { person: { select: { id: true, name: true, nickname: true, photoUrl: true, position: true } } },
     }),
     db.membership.count({ where: { personId: user.id } }),
+    ratingsForOrg(org.id),
+    membership ? votedTargetIds(membership.id) : Promise.resolve(new Set<string>()),
   ]);
 
   const players = members.map((m) => ({
@@ -36,7 +39,12 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     since: m.createdAt.toLocaleDateString("es-AR", { month: "short", year: "numeric" }),
     isMe: m.person.id === user.id,
     isOrganizer: m.role === "ORGANIZER",
+    stats: ratings.get(m.id)?.stats ?? null,
+    votes: ratings.get(m.id)?.votes ?? 0,
+    canVote: Boolean(membership) && m.id !== membership?.id,
+    iVoted: voted.has(m.id),
   }));
+  const pending = players.filter((p) => p.canVote && !p.iVoted);
 
   return (
     <>
@@ -49,7 +57,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
               {org.name}
             </h1>
             <p className="text-white/60">
-              {players.length} {players.length === 1 ? "jugador" : "jugadores"} · tocá una carta para darla vuelta
+              {players.length} {players.length === 1 ? "jugador" : "jugadores"} · las cartas son el promedio de los votos · tocá una para darla vuelta
             </p>
           </div>
           {isOrganizer && (
@@ -61,8 +69,32 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
             </Link>
           )}
         </div>
-        <PlayersGrid players={players} orgName={org.name} />
+        {pending.length > 0 && <PendingBanner slug={org.slug} pending={pending} />}
+        <PlayersGrid players={players} slug={org.slug} />
       </main>
     </>
+  );
+}
+
+function PendingBanner({ slug, pending }: { slug: string; pending: { id: string; name: string; photoUrl: string | null }[] }) {
+  return (
+    <Link
+      href={`/o/${slug}/votar`}
+      className="glass group mb-8 flex flex-wrap items-center gap-4 rounded-3xl border-neon/40 p-4 transition hover:border-neon"
+    >
+      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-neon text-2xl text-pitch-950">
+        🗳️
+        <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
+          {pending.length}
+        </span>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">
+          {pending.length === 1 ? "Tenés 1 jugador pendiente de votación" : `Tenés ${pending.length} jugadores pendientes de votación`}
+        </p>
+        <p className="truncate text-sm text-white/60">{pending.map((p) => p.name.split(" ")[0]).join(", ")}</p>
+      </div>
+      <span className="rounded-2xl bg-neon px-4 py-2 text-sm font-bold text-pitch-950 transition group-hover:scale-105">Votar ahora →</span>
+    </Link>
   );
 }

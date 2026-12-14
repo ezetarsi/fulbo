@@ -12,6 +12,7 @@ type OrgPreview = {
   role: "ORGANIZER" | "MEMBER";
   memberCount: number;
   preview: { name: string; photoUrl: string | null }[];
+  pending: number;
 };
 
 export function OrgPicker({ firstName, orgs }: { firstName: string; orgs: OrgPreview[] }) {
@@ -75,6 +76,11 @@ export function OrgPicker({ firstName, orgs }: { firstName: string; orgs: OrgPre
               </div>
 
               <div className="relative mt-6 flex items-center justify-end gap-2 text-sm font-semibold text-white/80 transition group-hover:text-white">
+                {org.pending > 0 && (
+                  <span className="mr-auto rounded-full bg-red-500/90 px-2.5 py-1 text-xs font-bold text-white">
+                    {org.pending} por votar
+                  </span>
+                )}
                 Entrar
                 <motion.span className="inline-block" animate={{ x: [0, 4, 0] }} transition={{ repeat: Infinity, duration: 1.4 }}>
                   →
