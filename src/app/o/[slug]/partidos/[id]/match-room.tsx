@@ -205,7 +205,7 @@ export function MatchRoom({
                 onClick={() => run(() => toggleSignupFor(slug, match.id, p.membershipId))}
                 className="flex items-center gap-2 rounded-full bg-white/5 py-1 pl-1 pr-3 text-sm transition hover:bg-white/15 disabled:opacity-40"
               >
-                <Avatar name={p.name} photoUrl={p.photoUrl} size={26} />+ {p.nickname || p.name.split(" ")[0]}
+                <Avatar name={p.name} photoUrl={p.photoUrl} size={26} />+ {p.nickname || p.name}
               </button>
             ))}
           </div>
@@ -282,7 +282,10 @@ function PlayerChip({ p, onRemove, accent }: { p: RoomPlayer; onRemove?: () => v
         <p className="truncate font-semibold">
           {p.nickname || p.name} {p.isMe && <span className="text-xs text-neon">(vos)</span>}
         </p>
-        <p className="text-xs text-white/50">{p.position ?? "—"}</p>
+        <p className="truncate text-xs text-white/50">
+          {p.nickname && p.nickname !== p.name ? p.name : ""}
+          {p.position ? `${p.nickname && p.nickname !== p.name ? " · " : ""}${p.position}` : ""}
+        </p>
       </div>
       <span
         className="rounded-lg px-2 py-1 font-[family-name:var(--font-display)] text-xl leading-none"

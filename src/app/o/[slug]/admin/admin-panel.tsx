@@ -43,8 +43,16 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
     return res;
   }
 
+  const dupes = duplicatedNames(rows);
+
   return (
     <div className="flex flex-col gap-6">
+      {dupes.length > 0 && (
+        <p className="rounded-2xl bg-amber-400/15 px-4 py-3 text-sm text-amber-200">
+          Hay jugadores con el mismo nombre ({dupes.join(", ")}). Poneles un apodo o el apellido completo para que se distingan en las
+          cartas.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-white/50">
           {rows.length} {rows.length === 1 ? "jugador" : "jugadores"} en {orgName}
@@ -172,4 +180,14 @@ function ActionButton({
       {children}
     </button>
   );
+}
+
+function duplicatedNames(rows: { name: string; nickname: string | null }[]) {
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const seen = new Map<string, number>();
+  for (const r of rows) {
+    const k = norm(r.nickname || r.name);
+    seen.set(k, (seen.get(k) ?? 0) + 1);
+  }
+  return rows.filter((r) => (seen.get(norm(r.nickname || r.name)) ?? 0) > 1).map((r) => r.nickname || r.name).filter((v, i, a) => a.indexOf(v) === i);
 }

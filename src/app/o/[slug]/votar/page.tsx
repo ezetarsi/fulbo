@@ -5,6 +5,7 @@ import { requireMembership } from "@/lib/auth";
 import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { VoteFlow, type VoteTarget } from "./vote-flow";
+import { displayNames } from "@/lib/names";
 
 export default function VotePage({ params, searchParams }: PageProps<"/o/[slug]/votar">) {
   return (
@@ -49,6 +50,7 @@ async function VoteContent({
     db.vote.findMany({ where: { voterId: membership.id } }),
   ]);
   const byTarget = new Map(myVotes.map((v) => [v.targetId, v]));
+  const names = displayNames(others.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
 
   let targets: VoteTarget[] = others.map((m) => {
     const v = byTarget.get(m.id);
@@ -56,7 +58,7 @@ async function VoteContent({
       id: m.id,
       isMe: m.id === membership.id,
       name: m.person.name,
-      nickname: m.person.nickname,
+      nickname: names.get(m.id) ?? m.person.name,
       photoUrl: m.person.photoUrl,
       position: m.person.position,
       myVote: v ? { tiro: v.tiro, pase: v.pase, gambeta: v.gambeta, ritmo: v.ritmo } : null,

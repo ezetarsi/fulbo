@@ -40,6 +40,7 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
             { label: "Votos", value: p.votes === 0 ? "sin votos" : String(p.votes) },
           ]}
         />
+        <span className="max-w-[200px] truncate text-center text-xs text-white/50">{p.name}</span>
         {p.canVote && (
           <Link
             href={`/o/${slug}/votar?p=${p.id}`}

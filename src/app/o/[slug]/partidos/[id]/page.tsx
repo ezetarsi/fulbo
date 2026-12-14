@@ -8,6 +8,7 @@ import { LoadingBall } from "@/components/loading-ball";
 import { overall, ratingsForOrg } from "@/lib/stats";
 import { formatMatchDate, formatTime } from "@/lib/datetime";
 import { MatchRoom, type RoomPlayer } from "./match-room";
+import { displayNames } from "@/lib/names";
 
 export default function MatchPage({ params }: PageProps<"/o/[slug]/partidos/[id]">) {
   return (
@@ -36,12 +37,13 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
     ratingsForOrg(org.id),
   ]);
 
+  const names = displayNames(members.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
   const toPlayer = (m: (typeof members)[number]): RoomPlayer => {
     const r = ratings.get(m.id);
     return {
       membershipId: m.id,
       name: m.person.name,
-      nickname: m.person.nickname,
+      nickname: names.get(m.id) ?? m.person.name,
       photoUrl: m.person.photoUrl,
       position: m.person.position,
       score: r?.stats ? overall(r.stats) : null,

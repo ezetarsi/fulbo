@@ -6,6 +6,7 @@ import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { PlayersGrid } from "./players-grid";
 import { ratingsForOrg, votedTargetIds } from "@/lib/stats";
+import { displayNames } from "@/lib/names";
 import { formatMatchDate, formatTime, recentCutoff } from "@/lib/datetime";
 
 export default function OrgPage({ params }: PageProps<"/o/[slug]">) {
@@ -36,10 +37,11 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     }),
   ]);
 
+  const names = displayNames(members.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
   const players = members.map((m) => ({
     id: m.id,
     name: m.person.name,
-    nickname: m.person.nickname,
+    nickname: names.get(m.id) ?? m.person.name,
     photoUrl: m.person.photoUrl,
     position: m.person.position,
     since: m.createdAt.toLocaleDateString("es-AR", { month: "short", year: "numeric" }),
@@ -103,7 +105,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
   );
 }
 
-function PendingBanner({ slug, pending }: { slug: string; pending: { id: string; name: string; photoUrl: string | null }[] }) {
+function PendingBanner({ slug, pending }: { slug: string; pending: { id: string; name: string; nickname: string; photoUrl: string | null }[] }) {
   return (
     <Link
       href={`/o/${slug}/votar`}
@@ -119,7 +121,7 @@ function PendingBanner({ slug, pending }: { slug: string; pending: { id: string;
         <p className="font-semibold">
           {pending.length === 1 ? "Tenés 1 jugador pendiente de votación" : `Tenés ${pending.length} jugadores pendientes de votación`}
         </p>
-        <p className="truncate text-sm text-white/60">{pending.map((p) => p.name.split(" ")[0]).join(", ")}</p>
+        <p className="truncate text-sm text-white/60">{pending.map((p) => p.nickname).join(", ")}</p>
       </div>
       <span className="rounded-2xl bg-neon px-4 py-2 text-sm font-bold text-pitch-950 transition group-hover:scale-105">Votar ahora →</span>
     </Link>

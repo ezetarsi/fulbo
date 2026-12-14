@@ -119,7 +119,13 @@ export function PlayerCard({
             </div>
 
             <div className="absolute inset-x-[8%] top-[56%] border-b border-black/20 pb-1 text-center">
-              <span className="block truncate font-[family-name:var(--font-display)] text-2xl tracking-wide">{display}</span>
+              <span
+                className={`block truncate font-[family-name:var(--font-display)] tracking-wide ${
+                  display.length > 13 ? "text-base" : display.length > 9 ? "text-xl" : "text-2xl"
+                }`}
+              >
+                {display}
+              </span>
             </div>
 
             <div className="absolute inset-x-[14%] top-[70%] grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm">
