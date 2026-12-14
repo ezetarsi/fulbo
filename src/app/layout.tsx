@@ -8,7 +8,7 @@ const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
 const display = Bebas_Neue({ variable: "--font-display", subsets: ["latin"], weight: "400" });
 
 export const metadata: Metadata = {
-  title: "Sebigol",
+  title: "Fulbo",
   description: "Armá equipos parejos con las cartas de tus amigos.",
 };
 

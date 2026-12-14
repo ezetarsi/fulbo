@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LoginFlow } from "./login-flow";
 
-export const metadata: Metadata = { title: "Ingresar · Sebigol" };
+export const metadata: Metadata = { title: "Ingresar · Fulbo" };
 
 export default function LoginPage() {
   return (
