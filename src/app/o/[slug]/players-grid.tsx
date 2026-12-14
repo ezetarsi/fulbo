@@ -33,7 +33,7 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
           photoUrl={p.photoUrl}
           position={p.position}
           stats={p.stats}
-          badge={p.isMe ? "VOS" : p.canVote && !p.iVoted ? "VOTAR" : p.isOrganizer ? "ORG" : undefined}
+          badge={p.canVote && !p.iVoted ? "VOTAR" : p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
           details={[
             { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },
             { label: "Desde", value: p.since },
@@ -47,7 +47,7 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
               p.iVoted ? "text-white/40 hover:bg-white/10 hover:text-white" : "bg-neon/15 text-neon hover:bg-neon/25"
             }`}
           >
-            {p.iVoted ? "Cambiar mi voto" : "Votar"}
+            {p.iVoted ? "Cambiar mi voto" : p.isMe ? "Autovotarme" : "Votar"}
           </Link>
         )}
         </div>

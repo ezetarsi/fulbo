@@ -40,6 +40,14 @@ export function TopBar({
         )}
       </div>
       <div className="flex items-center gap-2">
+        {org && (
+          <Link
+            href={`/o/${org.slug}/partidos`}
+            className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/20"
+          >
+            📅 Partidos
+          </Link>
+        )}
         {org && isOrganizer && (
           <Link
             href={`/o/${org.slug}/admin`}

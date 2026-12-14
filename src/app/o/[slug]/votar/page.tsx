@@ -42,7 +42,7 @@ async function VoteContent({
 
   const [others, myVotes] = await Promise.all([
     db.membership.findMany({
-      where: { organizationId: org.id, NOT: { id: membership.id } },
+      where: { organizationId: org.id },
       orderBy: { createdAt: "asc" },
       include: { person: { select: { name: true, nickname: true, photoUrl: true, position: true } } },
     }),
@@ -54,6 +54,7 @@ async function VoteContent({
     const v = byTarget.get(m.id);
     return {
       id: m.id,
+      isMe: m.id === membership.id,
       name: m.person.name,
       nickname: m.person.nickname,
       photoUrl: m.person.photoUrl,

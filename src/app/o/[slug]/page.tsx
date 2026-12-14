@@ -6,6 +6,7 @@ import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { PlayersGrid } from "./players-grid";
 import { ratingsForOrg, votedTargetIds } from "@/lib/stats";
+import { formatMatchDate, formatTime, recentCutoff } from "@/lib/datetime";
 
 export default function OrgPage({ params }: PageProps<"/o/[slug]">) {
   return (
@@ -19,7 +20,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
   const { slug } = await params;
   const { user, org, membership, isOrganizer } = await requireMembership(slug);
 
-  const [members, myOrgCount, ratings, voted] = await Promise.all([
+  const [members, myOrgCount, ratings, voted, nextMatch] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
@@ -28,6 +29,11 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     db.membership.count({ where: { personId: user.id } }),
     ratingsForOrg(org.id),
     membership ? votedTargetIds(membership.id) : Promise.resolve(new Set<string>()),
+    db.match.findFirst({
+      where: { organizationId: org.id, startsAt: { gte: recentCutoff() } },
+      orderBy: { startsAt: "asc" },
+      include: { _count: { select: { signups: true } }, signups: { where: { membershipId: membership?.id ?? "-" } } },
+    }),
   ]);
 
   const players = members.map((m) => ({
@@ -41,7 +47,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     isOrganizer: m.role === "ORGANIZER",
     stats: ratings.get(m.id)?.stats ?? null,
     votes: ratings.get(m.id)?.votes ?? 0,
-    canVote: Boolean(membership) && m.id !== membership?.id,
+    canVote: Boolean(membership),
     iVoted: voted.has(m.id),
   }));
   const pending = players.filter((p) => p.canVote && !p.iVoted);
@@ -69,6 +75,27 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
             </Link>
           )}
         </div>
+        {nextMatch && (
+          <Link
+            href={`/o/${org.slug}/partidos/${nextMatch.id}`}
+            className="glass group mb-4 flex flex-wrap items-center gap-4 rounded-3xl p-4 transition hover:border-cyan-300/60"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-400 text-2xl text-pitch-950">📅</span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                Próximo partido: {formatMatchDate(nextMatch.startsAt)} · {formatTime(nextMatch.startsAt)} hs
+              </p>
+              <p className="text-sm text-white/60">
+                {nextMatch._count.signups}/{nextMatch.maxPlayers} anotados
+                {nextMatch.signups.length > 0 ? " · ya estás anotado" : ""}
+                {nextMatch.drawnAt ? " · equipos listos" : ""}
+              </p>
+            </div>
+            <span className="rounded-2xl bg-cyan-400 px-4 py-2 text-sm font-bold text-pitch-950 transition group-hover:scale-105">
+              {nextMatch.signups.length > 0 ? "Ver partido →" : "Anotarme →"}
+            </span>
+          </Link>
+        )}
         {pending.length > 0 && <PendingBanner slug={org.slug} pending={pending} />}
         <PlayersGrid players={players} slug={org.slug} />
       </main>

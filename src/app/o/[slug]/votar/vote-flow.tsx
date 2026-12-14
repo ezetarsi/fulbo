@@ -11,6 +11,7 @@ type Draft = { [K in keyof Stats]: number | null };
 
 export type VoteTarget = {
   id: string;
+  isMe: boolean;
   name: string;
   nickname: string | null;
   photoUrl: string | null;
@@ -149,10 +150,10 @@ export function VoteFlow({
                 stats={values}
                 flippable={false}
                 animateIn={false}
-                badge={current.myVote ? "VOTADO" : "NUEVO"}
+                badge={current.isMe ? "VOS" : current.myVote ? "VOTADO" : "NUEVO"}
               />
               <p className="text-center text-sm text-white/60">
-                {current.name}
+                {current.isMe ? "Autoevaluación: sé honesto 😉" : current.name}
                 {current.myVote && <span className="block text-xs text-white/40">Ya lo votaste: podés cambiar tu voto</span>}
               </p>
             </div>

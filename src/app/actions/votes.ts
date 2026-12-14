@@ -7,11 +7,10 @@ import { STAT_KEYS, STAT_MAX, STAT_MIN, type Stats } from "@/lib/stats";
 
 export type VoteResult = { ok: boolean; message: string };
 
-/** Guarda (o actualiza) el voto del usuario a un compañero de la organización. */
+/** Guarda (o actualiza) el voto del usuario a un jugador de la organización (incluido él mismo). */
 export async function submitVote(slug: string, targetId: string, stats: Stats): Promise<VoteResult> {
   const { org, membership } = await requireMembership(slug);
   if (!membership) return { ok: false, message: "Solo los jugadores de la organización pueden votar." };
-  if (membership.id === targetId) return { ok: false, message: "No te podés votar a vos mismo." };
 
   const target = await db.membership.findFirst({ where: { id: targetId, organizationId: org.id }, select: { id: true } });
   if (!target) return { ok: false, message: "Ese jugador no está en la organización." };

@@ -1,0 +1,87 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { requireMembership } from "@/lib/auth";
+import { TopBar } from "@/components/top-bar";
+import { LoadingBall } from "@/components/loading-ball";
+import { overall, ratingsForOrg } from "@/lib/stats";
+import { formatMatchDate, formatTime } from "@/lib/datetime";
+import { MatchRoom, type RoomPlayer } from "./match-room";
+
+export default function MatchPage({ params }: PageProps<"/o/[slug]/partidos/[id]">) {
+  return (
+    <Suspense fallback={<LoadingBall label="Abriendo el vestuario…" />}>
+      <MatchContent params={params} />
+    </Suspense>
+  );
+}
+
+async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/[id]">["params"] }) {
+  const { slug, id } = await params;
+  const { user, org, membership, isOrganizer } = await requireMembership(slug);
+  const match = await db.match.findFirst({
+    where: { id, organizationId: org.id },
+    include: { signups: { orderBy: { createdAt: "asc" } } },
+  });
+  if (!match) notFound();
+
+  const [myOrgCount, members, ratings] = await Promise.all([
+    db.membership.count({ where: { personId: user.id } }),
+    db.membership.findMany({
+      where: { organizationId: org.id },
+      include: { person: { select: { name: true, nickname: true, photoUrl: true, position: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    ratingsForOrg(org.id),
+  ]);
+
+  const toPlayer = (m: (typeof members)[number]): RoomPlayer => {
+    const r = ratings.get(m.id);
+    return {
+      membershipId: m.id,
+      name: m.person.name,
+      nickname: m.person.nickname,
+      photoUrl: m.person.photoUrl,
+      position: m.person.position,
+      score: r?.stats ? overall(r.stats) : null,
+      isMe: m.id === membership?.id,
+    };
+  };
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const signed = match.signups
+    .map((s) => {
+      const m = byId.get(s.membershipId);
+      return m ? { ...toPlayer(m), team: s.team } : null;
+    })
+    .filter((p): p is RoomPlayer & { team: number | null } => p !== null);
+  const signedIds = new Set(signed.map((p) => p.membershipId));
+  const others = members.filter((m) => !signedIds.has(m.id)).map(toPlayer);
+
+  return (
+    <>
+      <TopBar user={user} org={org} canSwitch={myOrgCount > 1} isOrganizer={isOrganizer} />
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        <Link href={`/o/${org.slug}/partidos`} className="text-sm text-white/50 hover:text-white">
+          ← Partidos
+        </Link>
+        <MatchRoom
+          slug={org.slug}
+          match={{
+            id: match.id,
+            dateLabel: formatMatchDate(match.startsAt),
+            timeLabel: formatTime(match.startsAt),
+            startsAt: match.startsAt.toISOString(),
+            location: match.location,
+            maxPlayers: match.maxPlayers,
+            drawn: Boolean(match.drawnAt),
+          }}
+          signed={signed}
+          others={others}
+          canSignUp={Boolean(membership)}
+          isOrganizer={isOrganizer}
+        />
+      </main>
+    </>
+  );
+}
