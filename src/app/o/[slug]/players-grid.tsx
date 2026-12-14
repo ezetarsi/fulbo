@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { LayoutGroup, motion } from "motion/react";
 import { PlayerCard, fmt } from "@/components/player-card";
+import { MyPhoto } from "@/components/my-photo";
 
 type Player = {
   id: string;
@@ -160,6 +161,7 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
           )}
           {p.name}
         </span>
+        {p.isMe && <MyPhoto name={p.name} photoUrl={p.photoUrl} variant="link" />}
         {p.canVote && (
           <Link
             href={`/o/${slug}/votar?p=${p.id}`}
