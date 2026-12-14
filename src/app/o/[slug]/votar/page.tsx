@@ -50,6 +50,8 @@ async function VoteContent({
     db.vote.findMany({ where: { voterId: membership.id } }),
   ]);
   const byTarget = new Map(myVotes.map((v) => [v.targetId, v]));
+  // En orgas con Defensa, un voto viejo sin Defensa cuenta como pendiente.
+  const isDone = (v: (typeof myVotes)[number] | undefined) => Boolean(v) && (!org.defenseStat || v!.defensa !== null);
   const names = displayNames(others.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
 
   let targets: VoteTarget[] = others.map((m) => {
@@ -61,14 +63,15 @@ async function VoteContent({
       nickname: names.get(m.id) ?? m.person.name,
       photoUrl: m.person.photoUrl,
       position: m.person.position,
-      myVote: v ? { tiro: v.tiro, pase: v.pase, gambeta: v.gambeta, ritmo: v.ritmo } : null,
+      myVote: v ? { tiro: v.tiro, pase: v.pase, gambeta: v.gambeta, ritmo: v.ritmo, defensa: v.defensa } : null,
+      done: isDone(v),
     };
   });
 
   const only = typeof p === "string" ? targets.find((t) => t.id === p) : undefined;
   // Si viene un jugador puntual, se vota solo ese. Si no, los pendientes primero.
-  targets = only ? [only] : [...targets.filter((t) => !t.myVote), ...targets.filter((t) => t.myVote)];
-  const pendingCount = others.length - byTarget.size;
+  targets = only ? [only] : [...targets.filter((t) => !t.done), ...targets.filter((t) => t.done)];
+  const pendingCount = targets.filter((t) => !t.done).length;
 
   return (
     <>
@@ -77,7 +80,7 @@ async function VoteContent({
         <Link href={`/o/${org.slug}`} className="text-sm text-white/50 hover:text-white">
           ← Volver al plantel
         </Link>
-        <VoteFlow key={only?.id ?? "todos"} slug={org.slug} targets={targets} pendingCount={only ? (only.myVote ? 0 : 1) : pendingCount} single={Boolean(only)} />
+        <VoteFlow key={only?.id ?? "todos"} slug={org.slug} targets={targets} pendingCount={only ? (only.done ? 0 : 1) : pendingCount} single={Boolean(only)} withDefense={org.defenseStat} />
       </main>
     </>
   );

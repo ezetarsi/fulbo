@@ -42,6 +42,7 @@ model Organization {
   name        String
   tagline     String?
   accentColor String       @default("#22c55e")
+  defenseStat Boolean      @default(false)
   createdAt   DateTime     @default(now())
   memberships Membership[]
   matches     Match[]
@@ -75,6 +76,7 @@ model Vote {
   pase      Int
   gambeta   Int
   ritmo     Int
+  defensa   Int?
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   voter     Membership @relation("VotesGiven", fields: [voterId], references: [id], onDelete: Cascade)

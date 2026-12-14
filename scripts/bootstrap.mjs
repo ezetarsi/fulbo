@@ -5,7 +5,7 @@ const db = new PrismaClient();
 
 const ORGS = [
   { slug: "sebigus", name: "SEBIGUS", tagline: "Los del laburo", accentColor: "#22d3ee" },
-  { slug: "lospi", name: "LOSPI", tagline: "Los de siempre", accentColor: "#a3e635" },
+  { slug: "lospi", name: "LOSPI", tagline: "Los de siempre", accentColor: "#a3e635", defenseStat: true },
 ];
 
 async function main() {

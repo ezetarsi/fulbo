@@ -6,9 +6,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { PlayerCard } from "@/components/player-card";
 import { submitVote } from "@/app/actions/votes";
 import { callAction } from "@/lib/call-action";
+import { STAT_DEFS, statKeys, type StatKey, type Stats } from "@/lib/stat-defs";
 
-type Stats = { tiro: number; pase: number; gambeta: number; ritmo: number };
-type Draft = { [K in keyof Stats]: number | null };
+type Draft = Record<StatKey, number | null>;
 
 export type VoteTarget = {
   id: string;
@@ -18,16 +18,11 @@ export type VoteTarget = {
   photoUrl: string | null;
   position: string | null;
   myVote: Stats | null;
+  done: boolean;
 };
 
-const STATS: { key: keyof Stats; label: string; hint: string; icon: string }[] = [
-  { key: "tiro", label: "Tiro", hint: "Pegada y definición", icon: "🎯" },
-  { key: "pase", label: "Pase", hint: "Precisión y visión", icon: "🧭" },
-  { key: "gambeta", label: "Gambeta", hint: "Control y regate", icon: "🌀" },
-  { key: "ritmo", label: "Ritmo", hint: "Velocidad y resistencia", icon: "⚡" },
-];
-
-const EMPTY: Draft = { tiro: null, pase: null, gambeta: null, ritmo: null };
+const EMPTY: Draft = { tiro: null, pase: null, gambeta: null, ritmo: null, defensa: null };
+const toDraft = (v: Stats | null | undefined): Draft => (v ? { ...EMPTY, ...v, defensa: v.defensa ?? null } : EMPTY);
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 function tone(v: number) {
@@ -57,13 +52,13 @@ function markIntroSeen() {
   introListeners.forEach((cb) => cb());
 }
 
-const isComplete = (d: Draft): d is Stats => STATS.every((s) => d[s.key] !== null);
 
 type VoteFlowProps = {
   slug: string;
   targets: VoteTarget[];
   pendingCount: number;
   single: boolean;
+  withDefense?: boolean;
 };
 
 export function VoteFlow(props: VoteFlowProps) {
@@ -79,7 +74,10 @@ function Flow({
   targets: initialTargets,
   pendingCount,
   single,
+  withDefense,
 }: VoteFlowProps) {
+  const keys = statKeys(withDefense);
+  const isComplete = (d: Draft) => keys.every((k) => d[k] !== null);
   // La lista se congela al entrar: al guardar un voto el servidor la reordena y no queremos que cambie bajo los pies.
   const [targets] = useState(() => initialTargets.map((t) => ({ ...t })));
   // En el servidor no hay localStorage: el cartel aparece recién al hidratar.
@@ -87,7 +85,7 @@ function Flow({
   const [introClosed, setIntroClosed] = useState(false);
   const showIntro = !seen && !introClosed;
   const [index, setIndex] = useState(0);
-  const [values, setValues] = useState<Draft>(targets[0]?.myVote ?? EMPTY);
+  const [values, setValues] = useState<Draft>(toDraft(targets[0]?.myVote));
   const [voted, setVoted] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -103,7 +101,7 @@ function Flow({
     setDirection(dir);
     indexRef.current = next;
     setIndex(next);
-    setValues(targets[next]?.myVote ?? EMPTY);
+    setValues(toDraft(targets[next]?.myVote));
     setError(null);
   }
 
@@ -111,13 +109,14 @@ function Flow({
 
   function save(cardId: string) {
     if (!current || !isLive(cardId) || pending) return;
-    if (!isComplete(values)) return setError("Puntuá las 4 stats del 1 al 10.");
-    const stats = values;
+    if (!isComplete(values)) return setError(`Puntuá las ${keys.length} stats del 1 al 10.`);
+    const stats = Object.fromEntries(keys.map((k) => [k, values[k]])) as Stats;
     startTransition(async () => {
       const res = await callAction(() => submitVote(slug, current.id, stats));
       if (!res.ok) return setError(res.message);
-      if (!current.myVote) setVoted((v) => v + 1);
+      if (!current.done) setVoted((v) => v + 1);
       current.myVote = stats;
+      current.done = true;
       go(index + 1);
     });
   }
@@ -190,16 +189,21 @@ function Flow({
                 stats={values}
                 flippable={false}
                 animateIn={false}
-                badge={current.isMe ? "VOS" : current.myVote ? "VOTADO" : "NUEVO"}
+                badge={current.isMe ? "VOS" : current.done ? "VOTADO" : current.myVote ? "FALTA DEF" : "NUEVO"}
+                withDefense={withDefense}
               />
               <p className="text-center text-sm text-white/60">
                 {current.isMe ? "Autoevaluación: sé honesto 😉" : current.name}
-                {current.myVote && <span className="block text-xs text-white/40">Ya lo votaste: podés cambiar tu voto</span>}
+                {current.myVote && (
+                  <span className={`block text-xs ${current.done ? "text-white/40" : "text-amber-300"}`}>
+                    {current.done ? "Ya lo votaste: podés cambiar tu voto" : "Ya lo votaste: falta sumarle Defensa 🧤"}
+                  </span>
+                )}
               </p>
             </div>
 
             <div className="glass flex flex-col gap-5 rounded-3xl p-6">
-              {STATS.map((s) => {
+              {keys.map((key) => ({ key, ...STAT_DEFS[key] })).map((s) => {
                 const val = values[s.key];
                 return (
                   <fieldset key={s.key}>

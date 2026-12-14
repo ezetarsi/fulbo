@@ -23,7 +23,12 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
     where: { personId: user.id },
     orderBy: { organization: { name: "asc" } },
     include: {
-      _count: { select: { votesGiven: true } },
+      // Votos completos: en orgas con Defensa, un voto sin Defensa sigue pendiente.
+      _count: {
+        select: {
+          votesGiven: { where: { OR: [{ defensa: { not: null } }, { voter: { organization: { defenseStat: false } } }] } },
+        },
+      },
       organization: {
         include: {
           _count: { select: { memberships: true } },

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireOrganizer } from "@/lib/auth";
+import { completeVoteWhere } from "@/lib/stats";
 import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { AdminPanel } from "./admin-panel";
@@ -27,7 +28,11 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
     }),
     db.membership.count({ where: { personId: user.id } }),
     // Solo cuántos votos dio cada uno: a quién y qué votó sigue siendo anónimo.
-    db.vote.groupBy({ by: ["voterId"], where: { voter: { organizationId: org.id }, target: { organizationId: org.id } }, _count: { _all: true } }),
+    db.vote.groupBy({
+      by: ["voterId"],
+      where: { voter: { organizationId: org.id }, target: { organizationId: org.id }, ...completeVoteWhere(org.defenseStat) },
+      _count: { _all: true },
+    }),
   ]);
   const given = new Map(votesByVoter.map((v) => [v.voterId, v._count._all]));
 

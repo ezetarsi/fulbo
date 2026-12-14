@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMembership } from "@/lib/auth";
-import { STAT_KEYS, STAT_MAX, STAT_MIN, type Stats } from "@/lib/stats";
+import { STAT_MAX, STAT_MIN } from "@/lib/stats";
+import { statKeys, type Stats } from "@/lib/stat-defs";
 
 export type VoteResult = { ok: boolean; message: string };
 
@@ -15,19 +16,20 @@ export async function submitVote(slug: string, targetId: string, stats: Stats): 
   const target = await db.membership.findFirst({ where: { id: targetId, organizationId: org.id }, select: { id: true } });
   if (!target) return { ok: false, message: "Ese jugador no está en la organización." };
 
-  const clean = {} as Stats;
-  for (const key of STAT_KEYS) {
+  const clean: Record<string, number> = {};
+  for (const key of statKeys(org.defenseStat)) {
     const v = Number(stats?.[key]);
     if (!Number.isInteger(v) || v < STAT_MIN || v > STAT_MAX) {
       return { ok: false, message: `Los valores van de ${STAT_MIN} a ${STAT_MAX}.` };
     }
     clean[key] = v;
   }
+  const data = clean as { tiro: number; pase: number; gambeta: number; ritmo: number; defensa?: number };
 
   await db.vote.upsert({
     where: { voterId_targetId: { voterId: membership.id, targetId: target.id } },
-    create: { voterId: membership.id, targetId: target.id, ...clean },
-    update: clean,
+    create: { voterId: membership.id, targetId: target.id, ...data },
+    update: data,
   });
   revalidatePath(`/o/${slug}`, "layout");
   revalidatePath("/");

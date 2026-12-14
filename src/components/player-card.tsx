@@ -5,15 +5,9 @@ import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { initials } from "@/lib/format";
 import { Streak, type StreakInfo } from "./streak";
 import { positionLabel } from "@/lib/positions";
+import { BASE_KEYS, STAT_DEFS, average, statKeys, type StatKey } from "@/lib/stat-defs";
 
-export type CardStats = Partial<Record<"tiro" | "pase" | "gambeta" | "ritmo", number | null>> | null;
-
-const STAT_LABELS: [keyof NonNullable<CardStats>, string][] = [
-  ["tiro", "TIR"],
-  ["pase", "PAS"],
-  ["gambeta", "GAM"],
-  ["ritmo", "RIT"],
-];
+export type CardStats = Partial<Record<StatKey, number | null>> | null;
 
 export type PlayerCardProps = {
   name: string;
@@ -31,6 +25,8 @@ export type PlayerCardProps = {
   /** Cantidad de veces que fue MVP. */
   mvps?: number;
   streak?: StreakInfo;
+  /** La organización vota también Defensa (LOSPI). */
+  withDefense?: boolean;
 };
 
 /** Carta estilo FIFA: se inclina en 3D con el mouse y se da vuelta al tocarla. */
@@ -47,6 +43,7 @@ export function PlayerCard({
   animateIn = true,
   mvps = 0,
   streak,
+  withDefense = false,
 }: PlayerCardProps) {
   const [flipped, setFlipped] = useState(false);
   const x = useMotionValue(0.5);
@@ -55,8 +52,9 @@ export function PlayerCard({
   const rotateY = useSpring(useTransform(x, [0, 1], [-12, 12]), { stiffness: 200, damping: 18 });
   const glareX = useTransform(x, [0, 1], ["-60%", "60%"]);
 
-  const complete = stats && STAT_LABELS.every(([k]) => typeof stats[k] === "number") ? (stats as Record<string, number>) : null;
-  const overall = complete ? Math.round(((complete.tiro! + complete.pase! + complete.gambeta! + complete.ritmo!) / 4) * 10) / 10 : null;
+  const keys = statKeys(withDefense);
+  const complete = stats && BASE_KEYS.every((k) => typeof stats[k] === "number");
+  const overall = complete ? average(stats, keys) : null;
   const display = (nickname || name.split(" ")[0] || name).toUpperCase();
 
   return (
@@ -100,7 +98,7 @@ export function PlayerCard({
 
             {/* Foto a la derecha, como en las cartas FIFA: la media y la posición quedan libres a la izquierda. */}
             <div
-              className="absolute right-[6%] top-[9%] h-[47%] w-[62%] overflow-hidden"
+              className={`absolute right-[6%] top-[9%] w-[62%] overflow-hidden ${withDefense ? "h-[44%]" : "h-[47%]"}`}
               style={{
                 maskImage: "linear-gradient(to bottom, black 72%, transparent 100%)",
                 WebkitMaskImage: "linear-gradient(to bottom, black 72%, transparent 100%)",
@@ -142,7 +140,7 @@ export function PlayerCard({
               </span>
             )}
 
-            <div className="absolute inset-x-[8%] top-[56%] z-10 border-b border-black/20 pb-1 text-center">
+            <div className={`absolute inset-x-[8%] z-10 border-b ${withDefense ? "top-[53%]" : "top-[56%]"} border-black/20 pb-1 text-center`}>
               <span
                 className={`block truncate font-[family-name:var(--font-display)] tracking-wide ${
                   display.length > 13 ? "text-base" : display.length > 9 ? "text-xl" : "text-2xl"
@@ -152,9 +150,9 @@ export function PlayerCard({
               </span>
             </div>
 
-            <div className="absolute inset-x-[14%] top-[70%] z-10 grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm">
-              {STAT_LABELS.map(([key, label]) => (
-                <div key={key} className="flex items-baseline gap-1.5">
+            <div className={`absolute inset-x-[14%] z-10 grid grid-cols-2 gap-x-4 text-sm ${withDefense ? "top-[65%] gap-y-0" : "top-[70%] gap-y-0.5"}`}>
+              {keys.map((key) => [key, STAT_DEFS[key].short] as const).map(([key, label]) => (
+                <div key={key} className={`flex items-baseline gap-1.5 ${key === "defensa" ? "col-span-2 justify-center" : ""}`}>
                   <span className="font-[family-name:var(--font-display)] text-xl leading-none">{typeof stats?.[key] === "number" ? fmt(stats[key]!) : "–"}</span>
                   <span className="text-[11px] font-bold opacity-70">{label}</span>
                 </div>

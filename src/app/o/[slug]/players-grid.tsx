@@ -6,6 +6,7 @@ import { LayoutGroup, motion } from "motion/react";
 import { PlayerCard, fmt } from "@/components/player-card";
 import { MyPhoto } from "@/components/my-photo";
 import { streakLabel } from "@/components/streak";
+import { average } from "@/lib/stat-defs";
 
 type Player = {
   id: string;
@@ -16,7 +17,7 @@ type Player = {
   isMe: boolean;
   isOrganizer: boolean;
   since: string;
-  stats: { tiro: number; pase: number; gambeta: number; ritmo: number } | null;
+  stats: { tiro: number; pase: number; gambeta: number; ritmo: number; defensa?: number | null } | null;
   votes: number;
   canVote: boolean;
   iVoted: boolean;
@@ -24,7 +25,7 @@ type Player = {
   record: { played: number; w: number; d: number; l: number; streak: { kind: "W" | "D" | "L"; n: number } | null } | null;
 };
 
-type StatKey = "tiro" | "pase" | "gambeta" | "ritmo";
+type StatKey = "tiro" | "pase" | "gambeta" | "ritmo" | "defensa";
 type SortKey = "media" | StatKey | "mvps" | "nombre" | "votar" | "plantel";
 
 const SORTS: { key: SortKey; label: string }[] = [
@@ -33,19 +34,20 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "pase", label: "🧭 Pase" },
   { key: "gambeta", label: "🌀 Gambeta" },
   { key: "ritmo", label: "⚡ Ritmo" },
+  { key: "defensa", label: "🧤 Defensa" },
   { key: "mvps", label: "⭐ MVPs" },
   { key: "nombre", label: "Nombre" },
   { key: "votar", label: "Por votar" },
   { key: "plantel", label: "Llegada" },
 ];
 
-const media = (p: Player) => (p.stats ? (p.stats.tiro + p.stats.pase + p.stats.gambeta + p.stats.ritmo) / 4 : null);
+const media = (p: Player) => (p.stats ? average(p.stats) : null);
 
 /** Valor numérico por el que se ordena (null = sin votos, va al final). */
 function metric(p: Player, key: SortKey): number | null {
   if (key === "media") return media(p);
   if (key === "mvps") return p.mvps;
-  if (key === "tiro" || key === "pase" || key === "gambeta" || key === "ritmo") return p.stats?.[key] ?? null;
+  if (key === "tiro" || key === "pase" || key === "gambeta" || key === "ritmo" || key === "defensa") return p.stats?.[key] ?? null;
   return null;
 }
 
@@ -77,7 +79,7 @@ function sortPlayers(players: Player[], key: SortKey, asc: boolean) {
 // Para nombre y llegada lo natural es ascendente; para números, de mayor a menor.
 const defaultAsc = (key: SortKey) => key === "nombre" || key === "plantel";
 
-export function PlayersGrid({ players, slug }: { players: Player[]; slug: string }) {
+export function PlayersGrid({ players, slug, withDefense = false }: { players: Player[]; slug: string; withDefense?: boolean }) {
   const [sort, setSort] = useState<SortKey>("media");
   const [asc, setAsc] = useState(false);
 
@@ -98,7 +100,7 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
     <LayoutGroup>
       <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label="Ordenar por">
         <span className="shrink-0 text-xs font-semibold tracking-widest text-white/40">ORDENAR POR</span>
-        {SORTS.map((o) => {
+        {SORTS.filter((o) => withDefense || o.key !== "defensa").map((o) => {
           const active = o.key === sort;
           return (
             <button
@@ -148,6 +150,7 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
           stats={p.stats}
           mvps={p.mvps}
           streak={p.record?.streak}
+          withDefense={withDefense}
           badge={p.canVote && !p.iVoted ? "VOTAR" : p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
           details={[
             { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },

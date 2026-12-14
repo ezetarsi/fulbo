@@ -31,7 +31,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     }),
     db.membership.count({ where: { personId: user.id } }),
     ratingsForOrg(org.id),
-    membership ? votedTargetIds(membership.id) : Promise.resolve(new Set<string>()),
+    membership ? votedTargetIds(membership.id, org.defenseStat) : Promise.resolve(new Set<string>()),
     db.match.findFirst({
       where: { organizationId: org.id, startsAt: { gte: recentCutoff() } },
       orderBy: { startsAt: "asc" },
@@ -123,7 +123,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
           </Link>
         )}
         {pending.length > 0 && <PendingBanner slug={org.slug} pending={pending} />}
-        <PlayersGrid players={players} slug={org.slug} />
+        <PlayersGrid players={players} slug={org.slug} withDefense={org.defenseStat} />
       </main>
     </>
   );

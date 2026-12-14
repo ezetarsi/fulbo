@@ -1,17 +1,18 @@
 import "server-only";
 import { db } from "./db";
+import { average, type Stats } from "./stat-defs";
 
-export type Stats = { tiro: number; pase: number; gambeta: number; ritmo: number };
+export type { Stats } from "./stat-defs";
+export { BASE_KEYS as STAT_KEYS } from "./stat-defs";
 export type PlayerRating = { stats: Stats | null; votes: number };
 
-export const STAT_KEYS = ["tiro", "pase", "gambeta", "ritmo"] as const;
 export const STAT_MIN = 1;
 export const STAT_MAX = 10;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export function overall(s: Stats) {
-  return round1((s.tiro + s.pase + s.gambeta + s.ritmo) / 4);
+  return average(s) ?? 0;
 }
 
 /** Promedio de votos recibidos por cada jugador de la organización, indexado por membershipId. */
@@ -19,7 +20,7 @@ export async function ratingsForOrg(organizationId: string): Promise<Map<string,
   const rows = await db.vote.groupBy({
     by: ["targetId"],
     where: { target: { organizationId } },
-    _avg: { tiro: true, pase: true, gambeta: true, ritmo: true },
+    _avg: { tiro: true, pase: true, gambeta: true, ritmo: true, defensa: true },
     _count: { _all: true },
   });
   const map = new Map<string, PlayerRating>();
@@ -31,14 +32,20 @@ export async function ratingsForOrg(organizationId: string): Promise<Map<string,
         pase: round1(r._avg.pase ?? 0),
         gambeta: round1(r._avg.gambeta ?? 0),
         ritmo: round1(r._avg.ritmo ?? 0),
+        defensa: r._avg.defensa === null ? null : round1(r._avg.defensa),
       },
     });
   }
   return map;
 }
 
-/** Ids de los jugadores que este miembro ya votó. */
-export async function votedTargetIds(voterMembershipId: string) {
-  const votes = await db.vote.findMany({ where: { voterId: voterMembershipId }, select: { targetId: true } });
+/** Filtro de votos "completos": en orgas con Defensa, un voto sin Defensa queda pendiente. */
+export function completeVoteWhere(withDefense: boolean) {
+  return withDefense ? { defensa: { not: null } } : {};
+}
+
+/** Ids de los jugadores que este miembro ya votó (completo). */
+export async function votedTargetIds(voterMembershipId: string, withDefense = false) {
+  const votes = await db.vote.findMany({ where: { voterId: voterMembershipId, ...completeVoteWhere(withDefense) }, select: { targetId: true } });
   return new Set(votes.map((v) => v.targetId));
 }
