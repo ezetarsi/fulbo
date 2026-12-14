@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { PlayerCard } from "@/components/player-card";
@@ -36,6 +36,26 @@ function tone(v: number) {
   return "#f87171";
 }
 
+const INTRO_KEY = "sebigol:intro-votacion:v1";
+const introListeners = new Set<() => void>();
+function subscribeIntro(cb: () => void) {
+  introListeners.add(cb);
+  return () => introListeners.delete(cb);
+}
+function introSeen() {
+  try {
+    return localStorage.getItem(INTRO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markIntroSeen() {
+  try {
+    localStorage.setItem(INTRO_KEY, "1");
+  } catch {}
+  introListeners.forEach((cb) => cb());
+}
+
 const isComplete = (d: Draft): d is Stats => STATS.every((s) => d[s.key] !== null);
 
 export function VoteFlow({
@@ -51,6 +71,10 @@ export function VoteFlow({
 }) {
   // La lista se congela al entrar: al guardar un voto el servidor la reordena y no queremos que cambie bajo los pies.
   const [targets] = useState(() => initialTargets.map((t) => ({ ...t })));
+  // En el servidor no hay localStorage: el cartel aparece recién al hidratar.
+  const seen = useSyncExternalStore(subscribeIntro, introSeen, () => true);
+  const [introClosed, setIntroClosed] = useState(false);
+  const showIntro = !seen && !introClosed;
   const [index, setIndex] = useState(0);
   const [values, setValues] = useState<Draft>(targets[0]?.myVote ?? EMPTY);
   const [voted, setVoted] = useState(0);
@@ -93,11 +117,12 @@ export function VoteFlow({
 
   return (
     <div className="mt-4 flex flex-1 flex-col">
+      <AnimatePresence>{showIntro && <VoteIntro onClose={(dontShow) => (dontShow ? markIntroSeen() : setIntroClosed(true))} />}</AnimatePresence>
       <div className="mb-6 flex items-end justify-between gap-4">
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-5xl tracking-wide">Votación</h1>
           <p className="text-sm text-white/60">
-            Tu voto es anónimo. La carta de cada uno es el promedio de todos los votos.
+            Tu voto es anónimo. Votá de buena fe: el objetivo es armar equipos parejos.
           </p>
         </div>
         {!done && !single && (
@@ -262,5 +287,79 @@ function Empty({ slug, title, text, celebrate }: { slug: string; title: string; 
         Ver el plantel
       </Link>
     </div>
+  );
+}
+
+function VoteIntro({ onClose }: { onClose: (dontShowAgain: boolean) => void }) {
+  const [dontShow, setDontShow] = useState(true);
+  const rules = [
+    { icon: "🤝", title: "De buena fe", text: "Puntuá lo que ves en la cancha, no a quién le tenés cariño (o bronca)." },
+    { icon: "⚖️", title: "Para equipos parejos", text: "Con estos números se arman los equipos. Si inflás o hundís a alguien, el partido sale desparejo." },
+    { icon: "🪞", title: "Incluido vos", text: "También te votás a vos. Sé honesto: nadie es 10 en todo." },
+    { icon: "🕶️", title: "Es anónimo", text: "Nadie ve qué votaste. La carta muestra el promedio de todos." },
+  ];
+  return (
+    <motion.div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="vote-intro-title"
+        initial={{ y: 60, scale: 0.92, opacity: 0 }}
+        animate={{ y: 0, scale: 1, opacity: 1 }}
+        exit={{ y: 60, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 220, damping: 22 }}
+        className="glass w-full max-w-lg rounded-t-3xl bg-pitch-900/95 p-6 sm:rounded-3xl"
+      >
+        <motion.div
+          className="mx-auto mb-2 w-fit text-5xl"
+          aria-hidden
+          initial={{ rotate: -20, scale: 0.5 }}
+          animate={{ rotate: 0, scale: 1 }}
+          transition={{ delay: 0.15, type: "spring", stiffness: 200, damping: 10 }}
+        >
+          🟨
+        </motion.div>
+        <h2 id="vote-intro-title" className="text-center font-[family-name:var(--font-display)] text-4xl tracking-wide">
+          Antes de votar
+        </h2>
+        <p className="mb-5 text-center text-sm text-white/60">El fair play empieza acá.</p>
+        <ul className="flex flex-col gap-3">
+          {rules.map((r, i) => (
+            <motion.li
+              key={r.title}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.25 + i * 0.1 }}
+              className="flex gap-3 rounded-2xl bg-white/5 p-3"
+            >
+              <span className="text-2xl" aria-hidden>
+                {r.icon}
+              </span>
+              <div>
+                <p className="font-semibold">{r.title}</p>
+                <p className="text-sm text-white/60">{r.text}</p>
+              </div>
+            </motion.li>
+          ))}
+        </ul>
+        <label className="mt-4 flex items-center gap-2 text-sm text-white/60">
+          <input type="checkbox" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} className="accent-[#39ff88]" />
+          No volver a mostrar
+        </label>
+        <motion.button
+          whileTap={{ scale: 0.97 }}
+          onClick={() => onClose(dontShow)}
+          autoFocus
+          className="mt-4 w-full rounded-2xl bg-neon px-5 py-4 font-bold text-pitch-950 shadow-[0_10px_30px_-10px_rgba(57,255,136,0.8)]"
+        >
+          Entendido, voto de buena fe
+        </motion.button>
+      </motion.div>
+    </motion.div>
   );
 }
