@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { PlayerCard } from "@/components/player-card";
@@ -58,17 +58,27 @@ function markIntroSeen() {
 
 const isComplete = (d: Draft): d is Stats => STATS.every((s) => d[s.key] !== null);
 
-export function VoteFlow({
-  slug,
-  targets: initialTargets,
-  pendingCount,
-  single,
-}: {
+type VoteFlowProps = {
   slug: string;
   targets: VoteTarget[];
   pendingCount: number;
   single: boolean;
-}) {
+};
+
+export function VoteFlow(props: VoteFlowProps) {
+  // Next guarda la página oculta (Activity) al navegar a otra: sus efectos se limpian.
+  // Al volver, se arranca una votación nueva con los datos frescos en vez de quedar en "¡Votaste a todos!".
+  const [visit, setVisit] = useState(0);
+  useEffect(() => () => setVisit((v) => v + 1), []);
+  return <Flow key={visit} {...props} />;
+}
+
+function Flow({
+  slug,
+  targets: initialTargets,
+  pendingCount,
+  single,
+}: VoteFlowProps) {
   // La lista se congela al entrar: al guardar un voto el servidor la reordena y no queremos que cambie bajo los pies.
   const [targets] = useState(() => initialTargets.map((t) => ({ ...t })));
   // En el servidor no hay localStorage: el cartel aparece recién al hidratar.
@@ -145,16 +155,20 @@ export function VoteFlow({
       <AnimatePresence mode="wait" custom={direction}>
         {done ? (
           <motion.div key="done" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
-            <Empty
-              slug={slug}
-              title={remainingPending === 0 ? "¡Votaste a todos!" : "Listo por ahora"}
-              text={
-                remainingPending === 0
-                  ? "Ya están tus votos. Las cartas se actualizan con el promedio de todos."
-                  : `Te quedan ${remainingPending} jugadores sin votar.`
-              }
-              celebrate={remainingPending === 0}
-            />
+            {single ? (
+              <Empty slug={slug} title="¡Voto guardado!" text="La carta se actualiza con el promedio de todos." celebrate more />
+            ) : (
+              <Empty
+                slug={slug}
+                title={remainingPending === 0 ? "¡Votaste a todos!" : "Listo por ahora"}
+                text={
+                  remainingPending === 0
+                    ? "Ya están tus votos. Las cartas se actualizan con el promedio de todos."
+                    : `Te quedan ${remainingPending} jugadores sin votar.`
+                }
+                celebrate={remainingPending === 0}
+              />
+            )}
           </motion.div>
         ) : (
           <motion.div
@@ -270,7 +284,7 @@ export function VoteFlow({
   );
 }
 
-function Empty({ slug, title, text, celebrate }: { slug: string; title: string; text: string; celebrate?: boolean }) {
+function Empty({ slug, title, text, celebrate, more }: { slug: string; title: string; text: string; celebrate?: boolean; more?: boolean }) {
   return (
     <div className="flex flex-col items-center gap-4 py-16 text-center">
       <motion.span
@@ -283,9 +297,16 @@ function Empty({ slug, title, text, celebrate }: { slug: string; title: string; 
       </motion.span>
       <h2 className="text-shine font-[family-name:var(--font-display)] text-5xl tracking-wide">{title}</h2>
       <p className="max-w-sm text-white/60">{text}</p>
-      <Link href={`/o/${slug}`} className="rounded-2xl bg-neon px-5 py-3 font-bold text-pitch-950">
-        Ver el plantel
-      </Link>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Link href={`/o/${slug}`} className="rounded-2xl bg-neon px-5 py-3 font-bold text-pitch-950">
+          Ver el plantel
+        </Link>
+        {more && (
+          <Link href={`/o/${slug}/votar`} className="rounded-2xl bg-white/10 px-5 py-3 font-bold hover:bg-white/15">
+            Votar a los demás →
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

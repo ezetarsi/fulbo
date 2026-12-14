@@ -77,7 +77,7 @@ async function VoteContent({
         <Link href={`/o/${org.slug}`} className="text-sm text-white/50 hover:text-white">
           ← Volver al plantel
         </Link>
-        <VoteFlow slug={org.slug} targets={targets} pendingCount={only ? (only.myVote ? 0 : 1) : pendingCount} single={Boolean(only)} />
+        <VoteFlow key={only?.id ?? "todos"} slug={org.slug} targets={targets} pendingCount={only ? (only.myVote ? 0 : 1) : pendingCount} single={Boolean(only)} />
       </main>
     </>
   );
