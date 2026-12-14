@@ -88,12 +88,12 @@ export function LoginFlow() {
   }
 
   return (
-    <div className="flex w-full max-w-sm flex-col items-center">
+    <div className="flex w-full max-w-sm flex-1 flex-col items-center justify-between gap-10">
       <motion.div
         initial={{ opacity: 0, scale: 0.8, y: -20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 160, damping: 14 }}
-        className="mb-8 flex flex-col items-center"
+        className="flex flex-col items-center rounded-3xl bg-pitch-950/40 px-6 py-3 backdrop-blur-sm"
       >
         <motion.div
           animate={{ rotate: [0, 360] }}
@@ -111,7 +111,7 @@ export function LoginFlow() {
         key={shake}
         animate={shake ? { x: [0, -12, 12, -8, 8, 0] } : {}}
         transition={{ duration: 0.4 }}
-        className="glass w-full overflow-hidden rounded-3xl p-6 shadow-2xl"
+        className="glass mb-2 w-full overflow-hidden rounded-3xl bg-pitch-950/80 p-6 shadow-2xl sm:mb-6"
       >
         <AnimatePresence mode="wait" initial={false}>
           {step.kind === "dni" && (

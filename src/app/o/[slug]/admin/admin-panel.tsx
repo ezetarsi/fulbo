@@ -1,31 +1,24 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { addMember, removeMember, resetPin, toggleRole, type AdminResult } from "@/app/actions/admin";
+import { addMember, removeMember, resetPin, toggleRole, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
+import { positionLabel } from "@/lib/positions";
+import { PlayerEditor, type EditablePlayer } from "./player-editor";
 
-type Row = {
-  id: string;
-  name: string;
-  photoUrl: string | null;
+type Row = EditablePlayer & {
   dniTail: string;
   role: "ORGANIZER" | "MEMBER";
   hasPin: boolean;
   isMe: boolean;
 };
 
-export function AdminPanel({ slug, rows }: { slug: string; rows: Row[] }) {
+export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: string; rows: Row[] }) {
   const [toast, setToast] = useState<AdminResult | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const [, formAction, adding] = useActionState(async (prev: AdminResult | null, form: FormData) => {
-    const res = await addMember(slug, prev, form);
-    setToast(res);
-    if (res.ok) formRef.current?.reset();
-    return res;
-  }, null);
+  const [editing, setEditing] = useState<Row | "new" | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -40,41 +33,31 @@ export function AdminPanel({ slug, rows }: { slug: string; rows: Row[] }) {
     });
   }
 
+  async function save(form: FormData) {
+    const res =
+      editing === "new" ? await addMember(slug, form) : await updatePlayer(slug, (editing as Row).id, form);
+    if (res.ok) {
+      setEditing(null);
+      setToast(res);
+    }
+    return res;
+  }
+
   return (
-    <div className="flex flex-col gap-8">
-      <form ref={formRef} action={formAction} className="glass grid gap-3 rounded-3xl p-5 sm:grid-cols-[1fr_1.4fr_auto_auto]">
-        <input
-          name="dni"
-          inputMode="numeric"
-          required
-          placeholder="DNI"
-          aria-label="DNI"
-          className="rounded-xl bg-black/30 px-4 py-3 outline-none ring-1 ring-white/10 transition focus:ring-neon"
-        />
-        <input
-          name="name"
-          required
-          placeholder="Nombre y apellido"
-          aria-label="Nombre y apellido"
-          className="rounded-xl bg-black/30 px-4 py-3 outline-none ring-1 ring-white/10 transition focus:ring-neon"
-        />
-        <select
-          name="role"
-          aria-label="Rol"
-          className="rounded-xl bg-black/30 px-3 py-3 outline-none ring-1 ring-white/10 transition focus:ring-neon"
-          defaultValue="MEMBER"
-        >
-          <option value="MEMBER">Jugador</option>
-          <option value="ORGANIZER">Organizador</option>
-        </select>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-white/50">
+          {rows.length} {rows.length === 1 ? "jugador" : "jugadores"} en {orgName}
+        </p>
         <motion.button
+          whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.96 }}
-          disabled={adding}
-          className="rounded-xl bg-neon px-5 py-3 font-bold text-pitch-950 transition disabled:opacity-50"
+          onClick={() => setEditing("new")}
+          className="rounded-2xl bg-neon px-5 py-3 font-bold text-pitch-950 shadow-[0_10px_30px_-10px_rgba(57,255,136,0.8)]"
         >
-          {adding ? "Sumando…" : "Convocar"}
+          + Convocar jugador
         </motion.button>
-      </form>
+      </div>
 
       <ul className="flex flex-col gap-2">
         <AnimatePresence initial={false}>
@@ -87,41 +70,65 @@ export function AdminPanel({ slug, rows }: { slug: string; rows: Row[] }) {
               exit={{ opacity: 0, x: 40, height: 0 }}
               className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3"
             >
-              <Avatar name={r.name} photoUrl={r.photoUrl} size={40} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">
-                  {r.name} {r.isMe && <span className="text-xs text-neon">(vos)</span>}
-                </p>
-                <p className="text-xs text-white/50">
-                  DNI ···{r.dniTail} · {r.role === "ORGANIZER" ? "Organizador" : "Jugador"} ·{" "}
-                  {r.hasPin ? "ya entró" : <span className="text-amber-300">todavía no entró</span>}
-                </p>
-              </div>
-              {!r.isMe && (
-                <div className="flex flex-wrap gap-1.5 text-xs">
-                  <ActionButton disabled={pending} onClick={() => run(toggleRole, r.id)}>
-                    {r.role === "ORGANIZER" ? "Hacer jugador" : "Hacer organizador"}
-                  </ActionButton>
-                  {r.hasPin && (
-                    <ActionButton disabled={pending} onClick={() => run(resetPin, r.id)}>
-                      Resetear PIN
-                    </ActionButton>
-                  )}
-                  {confirmId === r.id ? (
-                    <ActionButton danger disabled={pending} onClick={() => run(removeMember, r.id)}>
-                      ¿Seguro? Sacar
-                    </ActionButton>
-                  ) : (
-                    <ActionButton danger disabled={pending} onClick={() => setConfirmId(r.id)}>
-                      Sacar
-                    </ActionButton>
-                  )}
+              <button
+                type="button"
+                onClick={() => setEditing(r)}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                aria-label={`Editar a ${r.name}`}
+              >
+                <Avatar name={r.name} photoUrl={r.photoUrl} size={44} />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">
+                    {r.name}
+                    {r.nickname && <span className="text-white/50"> “{r.nickname}”</span>}{" "}
+                    {r.isMe && <span className="text-xs text-neon">(vos)</span>}
+                  </p>
+                  <p className="text-xs text-white/50">
+                    DNI ···{r.dniTail} · {r.role === "ORGANIZER" ? "Organizador" : "Jugador"}
+                    {r.position && ` · ${positionLabel(r.position)}`} ·{" "}
+                    {r.hasPin ? "ya entró" : <span className="text-amber-300">todavía no entró</span>}
+                  </p>
                 </div>
-              )}
+              </button>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>
+                {!r.isMe && (
+                  <>
+                    <ActionButton disabled={pending} onClick={() => run(toggleRole, r.id)}>
+                      {r.role === "ORGANIZER" ? "Hacer jugador" : "Hacer organizador"}
+                    </ActionButton>
+                    {r.hasPin && (
+                      <ActionButton disabled={pending} onClick={() => run(resetPin, r.id)}>
+                        Resetear PIN
+                      </ActionButton>
+                    )}
+                    {confirmId === r.id ? (
+                      <ActionButton danger disabled={pending} onClick={() => run(removeMember, r.id)}>
+                        ¿Seguro? Sacar
+                      </ActionButton>
+                    ) : (
+                      <ActionButton danger disabled={pending} onClick={() => setConfirmId(r.id)}>
+                        Sacar
+                      </ActionButton>
+                    )}
+                  </>
+                )}
+              </div>
             </motion.li>
           ))}
         </AnimatePresence>
       </ul>
+
+      <AnimatePresence>
+        {editing && (
+          <PlayerEditor
+            key={editing === "new" ? "new" : editing.id}
+            player={editing === "new" ? null : editing}
+            onClose={() => setEditing(null)}
+            onSubmit={save}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {toast && (

@@ -8,6 +8,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum Position {
+  ARQ
+  DEF
+  MED
+  DEL
+}
+
 enum Role {
   ORGANIZER
   MEMBER
@@ -19,6 +26,7 @@ model Person {
   name           String
   nickname       String?
   photoUrl       String?
+  position       Position?
   pinHash        String?
   failedAttempts Int          @default(0)
   lockedUntil    DateTime?

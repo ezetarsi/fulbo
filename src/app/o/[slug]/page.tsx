@@ -22,7 +22,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
-      include: { person: { select: { id: true, name: true, nickname: true, photoUrl: true } } },
+      include: { person: { select: { id: true, name: true, nickname: true, photoUrl: true, position: true } } },
     }),
     db.membership.count({ where: { personId: user.id } }),
   ]);
@@ -32,6 +32,8 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     name: m.person.name,
     nickname: m.person.nickname,
     photoUrl: m.person.photoUrl,
+    position: m.person.position,
+    since: m.createdAt.toLocaleDateString("es-AR", { month: "short", year: "numeric" }),
     isMe: m.person.id === user.id,
     isOrganizer: m.role === "ORGANIZER",
   }));
@@ -47,7 +49,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
               {org.name}
             </h1>
             <p className="text-white/60">
-              {players.length} {players.length === 1 ? "jugador" : "jugadores"} · las cartas se completan con la votación
+              {players.length} {players.length === 1 ? "jugador" : "jugadores"} · tocá una carta para darla vuelta
             </p>
           </div>
           {isOrganizer && (
@@ -59,7 +61,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
             </Link>
           )}
         </div>
-        <PlayersGrid players={players} />
+        <PlayersGrid players={players} orgName={org.name} />
       </main>
     </>
   );

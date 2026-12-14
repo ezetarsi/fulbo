@@ -7,11 +7,13 @@ type Player = {
   name: string;
   nickname: string | null;
   photoUrl: string | null;
+  position: string | null;
   isMe: boolean;
   isOrganizer: boolean;
+  since: string;
 };
 
-export function PlayersGrid({ players }: { players: Player[] }) {
+export function PlayersGrid({ players }: { players: Player[]; orgName?: string }) {
   if (players.length === 0) {
     return <p className="py-20 text-center text-white/50">Todavía no hay jugadores.</p>;
   }
@@ -24,8 +26,14 @@ export function PlayersGrid({ players }: { players: Player[] }) {
           name={p.name}
           nickname={p.nickname}
           photoUrl={p.photoUrl}
+          position={p.position}
           stats={null}
           badge={p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
+          details={[
+            { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },
+            { label: "Desde", value: p.since },
+            { label: "Votos", value: "pendiente" },
+          ]}
         />
       ))}
     </div>
