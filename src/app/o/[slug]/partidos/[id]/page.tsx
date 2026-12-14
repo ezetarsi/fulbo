@@ -9,6 +9,7 @@ import { overall, ratingsForOrg } from "@/lib/stats";
 import { formatMatchDate, formatTime } from "@/lib/datetime";
 import { MatchRoom, type RoomPlayer } from "./match-room";
 import { displayNames } from "@/lib/names";
+import { mvpResults, mvpWindow } from "@/lib/mvp";
 
 export default function MatchPage({ params }: PageProps<"/o/[slug]/partidos/[id]">) {
   return (
@@ -27,7 +28,7 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
   });
   if (!match) notFound();
 
-  const [myOrgCount, members, ratings] = await Promise.all([
+  const [myOrgCount, members, ratings, mvp, myMvp] = await Promise.all([
     db.membership.count({ where: { personId: user.id } }),
     db.membership.findMany({
       where: { organizationId: org.id },
@@ -35,6 +36,8 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
       orderBy: { createdAt: "asc" },
     }),
     ratingsForOrg(org.id),
+    mvpResults(match.id),
+    membership ? db.mvpVote.findUnique({ where: { matchId_voterId: { matchId: match.id, voterId: membership.id } } }) : null,
   ]);
 
   const names = displayNames(members.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
@@ -80,7 +83,14 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
           }}
           signed={signed}
           others={others}
-          canSignUp={Boolean(membership)}
+          canSignUp={Boolean(membership) && mvpWindow(match.startsAt) === "not_started"}
+          mvp={{
+            window: mvpWindow(match.startsAt),
+            myVote: myMvp?.targetId ?? null,
+            tally: mvp.tally,
+            winners: mvp.winners,
+            total: mvp.total,
+          }}
           isOrganizer={isOrganizer}
         />
       </main>

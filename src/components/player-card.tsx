@@ -27,6 +27,8 @@ export type PlayerCardProps = {
   /** Si es false, la carta no se da vuelta (por ejemplo, en la vista previa del editor). */
   flippable?: boolean;
   animateIn?: boolean;
+  /** Cantidad de veces que fue MVP. */
+  mvps?: number;
 };
 
 /** Carta estilo FIFA: se inclina en 3D con el mouse y se da vuelta al tocarla. */
@@ -41,6 +43,7 @@ export function PlayerCard({
   details = [],
   flippable = true,
   animateIn = true,
+  mvps = 0,
 }: PlayerCardProps) {
   const [flipped, setFlipped] = useState(false);
   const x = useMotionValue(0.5);
@@ -99,6 +102,14 @@ export function PlayerCard({
               <span className="mt-0.5 text-[10px] font-bold tracking-widest opacity-70">
                 {position ?? (overall !== null ? "PROM" : "S/V")}
               </span>
+              {mvps > 0 && (
+                <span
+                  className="mt-1.5 rounded-full bg-pitch-950/85 px-1.5 py-0.5 text-[10px] font-bold text-gold-300"
+                  title={`${mvps} ${mvps === 1 ? "vez" : "veces"} MVP`}
+                >
+                  ⭐{mvps}
+                </span>
+              )}
             </div>
 
             {badge && (

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireMembership, requireOrganizer } from "@/lib/auth";
 import { ratingsForOrg, overall } from "@/lib/stats";
 import { balanceTeams } from "@/lib/teams";
+import { mvpWindow } from "@/lib/mvp";
 
 export type MatchResult = { ok: boolean; message: string };
 
@@ -131,4 +132,31 @@ export async function deleteMatch(slug: string, matchId: string): Promise<MatchR
   await db.match.delete({ where: { id: match.id } });
   refresh(slug);
   redirect(`/o/${slug}/partidos`);
+}
+
+/** Voto al MVP: solo participantes, a otro participante, dentro de la ventana de votación. Se puede cambiar. */
+export async function voteMvp(slug: string, matchId: string, targetId: string): Promise<MatchResult> {
+  const { match, membership } = await matchInOrg(slug, matchId);
+  if (!membership) return { ok: false, message: "Solo los que jugaron votan el MVP." };
+  const window = mvpWindow(match.startsAt);
+  if (window === "not_started") return { ok: false, message: "El MVP se vota cuando empieza el partido." };
+  if (window === "closed") return { ok: false, message: "La votación del MVP ya cerró." };
+  if (targetId === membership.id) return { ok: false, message: "No te podés votar como MVP." };
+
+  const signups = await db.matchSignup.findMany({
+    where: { matchId: match.id, membershipId: { in: [membership.id, targetId] } },
+    select: { membershipId: true },
+  });
+  const ids = new Set(signups.map((s) => s.membershipId));
+  if (!ids.has(membership.id)) return { ok: false, message: "Solo los que jugaron votan el MVP." };
+  if (!ids.has(targetId)) return { ok: false, message: "Ese jugador no jugó este partido." };
+
+  await db.mvpVote.upsert({
+    where: { matchId_voterId: { matchId: match.id, voterId: membership.id } },
+    create: { matchId: match.id, voterId: membership.id, targetId },
+    update: { targetId },
+  });
+  refresh(slug);
+  revalidatePath("/");
+  return { ok: true, message: "¡Voto de MVP guardado! ⭐" };
 }

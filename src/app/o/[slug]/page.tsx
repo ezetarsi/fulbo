@@ -7,7 +7,8 @@ import { LoadingBall } from "@/components/loading-ball";
 import { PlayersGrid } from "./players-grid";
 import { ratingsForOrg, votedTargetIds } from "@/lib/stats";
 import { displayNames } from "@/lib/names";
-import { formatMatchDate, formatTime, recentCutoff } from "@/lib/datetime";
+import { mvpCountsForOrg, pendingMvpMatches } from "@/lib/mvp";
+import { formatMatchDate, formatTime, hasStarted, recentCutoff } from "@/lib/datetime";
 
 export default function OrgPage({ params }: PageProps<"/o/[slug]">) {
   return (
@@ -21,7 +22,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
   const { slug } = await params;
   const { user, org, membership, isOrganizer } = await requireMembership(slug);
 
-  const [members, myOrgCount, ratings, voted, nextMatch] = await Promise.all([
+  const [members, myOrgCount, ratings, voted, nextMatch, mvpCounts, mvpPending] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
@@ -35,6 +36,8 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
       orderBy: { startsAt: "asc" },
       include: { _count: { select: { signups: true } }, signups: { where: { membershipId: membership?.id ?? "-" } } },
     }),
+    mvpCountsForOrg(org.id),
+    membership ? pendingMvpMatches(membership.id) : Promise.resolve([]),
   ]);
 
   const names = displayNames(members.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
@@ -51,6 +54,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     votes: ratings.get(m.id)?.votes ?? 0,
     canVote: Boolean(membership),
     iVoted: voted.has(m.id),
+    mvps: mvpCounts.get(m.id) ?? 0,
   }));
   const pending = players.filter((p) => p.canVote && !p.iVoted);
 
@@ -77,7 +81,24 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
             </Link>
           )}
         </div>
-        {nextMatch && (
+        {mvpPending.map((m) => (
+          <Link
+            key={m.id}
+            href={`/o/${org.slug}/partidos/${m.id}`}
+            className="group mb-4 flex flex-wrap items-center gap-4 rounded-3xl p-4 transition"
+            style={{ background: "linear-gradient(135deg, rgba(251,191,36,0.2), rgba(251,191,36,0.05))", boxShadow: "inset 0 0 0 1px rgba(251,191,36,0.4)" }}
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gold-400 text-2xl">⭐</span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">¿Quién fue la figura? Votá el MVP</p>
+              <p className="text-sm text-white/60">
+                Partido del {formatMatchDate(m.startsAt).toLowerCase()} · {formatTime(m.startsAt)} hs
+              </p>
+            </div>
+            <span className="rounded-2xl bg-gold-400 px-4 py-2 text-sm font-bold text-pitch-950 transition group-hover:scale-105">Votar MVP →</span>
+          </Link>
+        ))}
+        {nextMatch && mvpPending.every((m) => m.id !== nextMatch.id) && (
           <Link
             href={`/o/${org.slug}/partidos/${nextMatch.id}`}
             className="glass group mb-4 flex flex-wrap items-center gap-4 rounded-3xl p-4 transition hover:border-cyan-300/60"
@@ -85,7 +106,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-400 text-2xl text-pitch-950">📅</span>
             <div className="min-w-0 flex-1">
               <p className="font-semibold">
-                Próximo partido: {formatMatchDate(nextMatch.startsAt)} · {formatTime(nextMatch.startsAt)} hs
+                {hasStarted(nextMatch.startsAt) ? "Partido en juego" : "Próximo partido"}: {formatMatchDate(nextMatch.startsAt)} · {formatTime(nextMatch.startsAt)} hs
               </p>
               <p className="text-sm text-white/60">
                 {nextMatch._count.signups}/{nextMatch.maxPlayers} anotados

@@ -16,6 +16,7 @@ type Player = {
   votes: number;
   canVote: boolean;
   iVoted: boolean;
+  mvps: number;
 };
 
 export function PlayersGrid({ players, slug }: { players: Player[]; slug: string }) {
@@ -33,11 +34,13 @@ export function PlayersGrid({ players, slug }: { players: Player[]; slug: string
           photoUrl={p.photoUrl}
           position={p.position}
           stats={p.stats}
+          mvps={p.mvps}
           badge={p.canVote && !p.iVoted ? "VOTAR" : p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
           details={[
             { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },
             { label: "Desde", value: p.since },
             { label: "Votos", value: p.votes === 0 ? "sin votos" : String(p.votes) },
+            { label: "MVP", value: p.mvps === 0 ? "todavía no" : `⭐ ${p.mvps} ${p.mvps === 1 ? "vez" : "veces"}` },
           ]}
         />
         <span className="max-w-[200px] truncate text-center text-xs text-white/50">{p.name}</span>

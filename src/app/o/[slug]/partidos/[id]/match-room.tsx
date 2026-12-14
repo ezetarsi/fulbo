@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Avatar } from "@/components/avatar";
 import { fmt } from "@/components/player-card";
-import { deleteMatch, drawTeams, toggleMySignup, toggleSignupFor, type MatchResult } from "@/app/actions/matches";
+import { deleteMatch, drawTeams, toggleMySignup, toggleSignupFor, voteMvp, type MatchResult } from "@/app/actions/matches";
 
 export type RoomPlayer = {
   membershipId: string;
@@ -16,6 +16,13 @@ export type RoomPlayer = {
   isMe: boolean;
 };
 type Signed = RoomPlayer & { team: number | null };
+export type MvpInfo = {
+  window: "not_started" | "open" | "closed";
+  myVote: string | null;
+  tally: { membershipId: string; votes: number }[];
+  winners: string[];
+  total: number;
+};
 
 const TEAMS = [
   { name: "Verdes", color: "#39ff88", soft: "rgba(57,255,136,0.12)" },
@@ -49,6 +56,7 @@ export function MatchRoom({
   others,
   canSignUp,
   isOrganizer,
+  mvp,
 }: {
   slug: string;
   match: { id: string; dateLabel: string; timeLabel: string; startsAt: string; location: string | null; maxPlayers: number; drawn: boolean };
@@ -56,6 +64,7 @@ export function MatchRoom({
   others: RoomPlayer[];
   canSignUp: boolean;
   isOrganizer: boolean;
+  mvp: MvpInfo;
 }) {
   const [pending, startTransition] = useTransition();
   const [toast, setToast] = useState<MatchResult | null>(null);
@@ -128,6 +137,16 @@ export function MatchRoom({
         </div>
       </motion.section>
 
+      {mvp.window !== "not_started" && signed.length > 1 && (
+        <MvpSection
+          mvp={mvp}
+          players={signed}
+          amPlaying={Boolean(me)}
+          pending={pending}
+          onVote={(id) => run(() => voteMvp(slug, match.id, id))}
+        />
+      )}
+
       {/* Equipos o lista */}
       {match.drawn && teams[0]!.length + teams[1]!.length > 0 ? (
         <section key={drawKey}>
@@ -194,7 +213,7 @@ export function MatchRoom({
         </section>
       )}
 
-      {isOrganizer && others.length > 0 && !full && (
+      {isOrganizer && others.length > 0 && !full && mvp.window === "not_started" && (
         <section>
           <h3 className="mb-2 text-sm font-semibold tracking-widest text-white/40">ANOTAR A OTRO</h3>
           <div className="flex flex-wrap gap-2">
@@ -343,5 +362,133 @@ function BalanceBar({ a, b }: { a: number; b: number }) {
         Diferencia de promedio: <strong className="text-white">{fmt(Math.round(Math.abs(a - b) * 10) / 10)}</strong>
       </p>
     </div>
+  );
+}
+
+function MvpSection({
+  mvp,
+  players,
+  amPlaying,
+  pending,
+  onVote,
+}: {
+  mvp: MvpInfo;
+  players: Signed[];
+  amPlaying: boolean;
+  pending: boolean;
+  onVote: (membershipId: string) => void;
+}) {
+  const [changing, setChanging] = useState(false);
+  const byId = new Map(players.map((p) => [p.membershipId, p]));
+  const canVote = mvp.window === "open" && amPlaying;
+  const showVoting = canVote && (!mvp.myVote || changing);
+  const winners = mvp.winners.map((id) => byId.get(id)).filter(Boolean) as Signed[];
+  const max = mvp.tally[0]?.votes ?? 1;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="relative overflow-hidden rounded-3xl p-6"
+      style={{ background: "linear-gradient(135deg, rgba(251,191,36,0.18), rgba(251,191,36,0.04))", boxShadow: "inset 0 0 0 1px rgba(251,191,36,0.3)" }}
+    >
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-[family-name:var(--font-display)] text-4xl tracking-wide text-gold-300">⭐ MVP del partido</h2>
+          <p className="text-sm text-white/60">
+            {mvp.window === "open"
+              ? amPlaying
+                ? "Votan los que jugaron. Elegí a la figura (no vale votarse)."
+                : "Votan los que jugaron este partido."
+              : "La votación cerró."}
+          </p>
+        </div>
+        <span className="text-sm text-white/50">
+          {mvp.total} {mvp.total === 1 ? "voto" : "votos"}
+        </span>
+      </div>
+
+      {showVoting ? (
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {players
+            .filter((p) => !p.isMe)
+            .map((p) => (
+              <motion.button
+                key={p.membershipId}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.95 }}
+                disabled={pending}
+                onClick={() => {
+                  onVote(p.membershipId);
+                  setChanging(false);
+                }}
+                className={`flex items-center gap-3 rounded-2xl px-3 py-2 text-left transition ${
+                  mvp.myVote === p.membershipId ? "bg-gold-400 text-pitch-950" : "bg-black/30 hover:bg-gold-400/20"
+                }`}
+              >
+                <Avatar name={p.name} photoUrl={p.photoUrl} size={40} />
+                <span className="min-w-0 flex-1 truncate font-semibold">{p.nickname || p.name}</span>
+                <span aria-hidden>⭐</span>
+              </motion.button>
+            ))}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {winners.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-4">
+              {winners.map((w, i) => (
+                <motion.div
+                  key={w.membershipId}
+                  initial={{ scale: 0, rotate: -20 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ delay: 0.2 + i * 0.15, type: "spring", stiffness: 180, damping: 12 }}
+                  className="flex items-center gap-3 rounded-2xl bg-gold-400 px-4 py-3 text-pitch-950 shadow-[0_10px_40px_-10px_rgba(251,191,36,0.9)]"
+                >
+                  <span className="text-3xl" aria-hidden>
+                    🏆
+                  </span>
+                  <Avatar name={w.name} photoUrl={w.photoUrl} size={48} />
+                  <div>
+                    <p className="font-[family-name:var(--font-display)] text-3xl leading-none">{w.nickname || w.name}</p>
+                    <p className="text-xs font-semibold opacity-70">
+                      {mvp.window === "open" ? "va ganando" : winners.length > 1 ? "MVP compartido" : "MVP"}
+                    </p>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-white/60">Todavía nadie votó.</p>
+          )}
+          {mvp.tally.length > 0 && (
+            <ul className="flex flex-col gap-1.5">
+              {mvp.tally.map((t) => {
+                const p = byId.get(t.membershipId);
+                if (!p) return null;
+                return (
+                  <li key={t.membershipId} className="flex items-center gap-3 text-sm">
+                    <span className="w-28 truncate">{p.nickname || p.name}</span>
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                      <motion.div
+                        className="h-full rounded-full bg-gold-400"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${(t.votes / max) * 100}%` }}
+                        transition={{ delay: 0.3, type: "spring", stiffness: 80, damping: 16 }}
+                      />
+                    </div>
+                    <span className="w-6 text-right tabular-nums text-white/70">{t.votes}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {canVote && mvp.myVote && (
+            <button onClick={() => setChanging(true)} className="self-start text-sm text-white/50 underline-offset-4 hover:text-white hover:underline">
+              Cambiar mi voto ({byId.get(mvp.myVote)?.nickname ?? "—"})
+            </button>
+          )}
+        </div>
+      )}
+    </motion.section>
   );
 }

@@ -18,3 +18,7 @@ export function formatShort(d: Date) {
 export function recentCutoff() {
   return new Date(Date.now() - 3 * 60 * 60 * 1000);
 }
+
+export function hasStarted(d: Date) {
+  return d.getTime() <= Date.now();
+}

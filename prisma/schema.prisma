@@ -59,6 +59,8 @@ model Membership {
   votesReceived  Vote[]       @relation("VotesReceived")
   signups        MatchSignup[]
   matchesCreated Match[]
+  mvpVotesGiven    MvpVote[] @relation("MvpVoter")
+  mvpVotesReceived MvpVote[] @relation("MvpTarget")
 
   @@unique([personId, organizationId])
   @@index([organizationId])
@@ -95,6 +97,7 @@ model Match {
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy      Membership?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
   signups        MatchSignup[]
+  mvpVotes       MvpVote[]
 
   @@index([organizationId, startsAt])
 }
@@ -109,4 +112,19 @@ model MatchSignup {
   membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
 
   @@unique([matchId, membershipId])
+}
+
+// Voto al MVP: después del partido, cada participante elige a otro participante.
+model MvpVote {
+  id        String     @id @default(cuid())
+  matchId   String
+  voterId   String
+  targetId  String
+  createdAt DateTime   @default(now())
+  match     Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  voter     Membership @relation("MvpVoter", fields: [voterId], references: [id], onDelete: Cascade)
+  target    Membership @relation("MvpTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, voterId])
+  @@index([targetId])
 }

@@ -6,6 +6,8 @@ import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { formatMatchDate, formatTime, recentCutoff } from "@/lib/datetime";
 import { NewMatch } from "./new-match";
+import { mvpResults } from "@/lib/mvp";
+import { displayNames } from "@/lib/names";
 
 export default function MatchesPage({ params }: PageProps<"/o/[slug]/partidos">) {
   return (
@@ -33,6 +35,19 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
       include: { _count: { select: { signups: true } } },
     }),
   ]);
+
+  const pastMvps = await Promise.all(past.map((m) => mvpResults(m.id)));
+  const winnerIds = [...new Set(pastMvps.flatMap((r) => r.winners))];
+  const winnerMembers = winnerIds.length
+    ? await db.membership.findMany({ where: { id: { in: winnerIds } }, include: { person: { select: { name: true, nickname: true } } } })
+    : [];
+  const allMembers = await db.membership.findMany({ where: { organizationId: org.id }, include: { person: { select: { name: true, nickname: true } } } });
+  const names = displayNames(allMembers.map((m) => ({ id: m.id, name: m.person.name, nickname: m.person.nickname })));
+  const mvpLabel = (i: number) =>
+    pastMvps[i]!.winners
+      .map((id) => names.get(id) ?? winnerMembers.find((w) => w.id === id)?.person.name)
+      .filter(Boolean)
+      .join(" y ");
 
   return (
     <>
@@ -93,7 +108,7 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
           <>
             <h2 className="mb-3 mt-12 text-sm font-semibold tracking-widest text-white/40">JUGADOS</h2>
             <ul className="flex flex-col gap-2">
-              {past.map((m) => (
+              {past.map((m, i) => (
                 <li key={m.id}>
                   <Link
                     href={`/o/${org.slug}/partidos/${m.id}`}
@@ -102,7 +117,10 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
                     <span>
                       {formatMatchDate(m.startsAt)} · {formatTime(m.startsAt)}
                     </span>
-                    <span>{m._count.signups} jugadores</span>
+                    <span className="flex items-center gap-3">
+                      {mvpLabel(i) && <span className="font-semibold text-gold-300">⭐ {mvpLabel(i)}</span>}
+                      {m._count.signups} jugadores
+                    </span>
                   </Link>
                 </li>
               ))}
