@@ -19,7 +19,7 @@ export function overall(s: Stats) {
 export async function ratingsForOrg(organizationId: string): Promise<Map<string, PlayerRating>> {
   const rows = await db.vote.groupBy({
     by: ["targetId"],
-    where: { target: { organizationId }, voter: { votesIgnored: false } },
+    where: { target: { organizationId }, ignored: false, voter: { votesIgnored: false } },
     _avg: { tiro: true, pase: true, gambeta: true, ritmo: true, defensa: true },
     _count: { _all: true },
   });

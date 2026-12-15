@@ -79,6 +79,8 @@ model Vote {
   gambeta   Int
   ritmo     Int
   defensa   Int?
+  // Voto anulado por el organizador: queda guardado pero no cuenta en los promedios.
+  ignored   Boolean    @default(false)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   voter     Membership @relation("VotesGiven", fields: [voterId], references: [id], onDelete: Cascade)
