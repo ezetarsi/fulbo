@@ -131,6 +131,18 @@ export async function resetPin(slug: string, membershipId: string): Promise<Admi
   return { ok: true, message: `${target.person.name} va a elegir un PIN nuevo la próxima vez que entre.` };
 }
 
+/** Anula (o vuelve a contar) los votos que dio un jugador. No se borran: dejan de pesar en los promedios. */
+export async function toggleIgnoreVotes(slug: string, membershipId: string): Promise<AdminResult> {
+  const { target } = await membershipInOrg(slug, membershipId);
+  const votesIgnored = !target.votesIgnored;
+  await db.membership.update({ where: { id: target.id }, data: { votesIgnored } });
+  revalidatePath(`/o/${slug}`, "layout");
+  return {
+    ok: true,
+    message: votesIgnored ? `Los votos de ${target.person.name} ya no cuentan.` : `Los votos de ${target.person.name} vuelven a contar.`,
+  };
+}
+
 export async function toggleRole(slug: string, membershipId: string): Promise<AdminResult> {
   const { target, user } = await membershipInOrg(slug, membershipId);
   if (target.personId === user.id) return { ok: false, message: "No podés cambiar tu propio rol." };

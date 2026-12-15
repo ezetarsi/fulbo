@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { callAction } from "@/lib/call-action";
 import { AnimatePresence, motion } from "motion/react";
-import { addMember, removeMember, resetPin, toggleRole, updatePlayer, type AdminResult } from "@/app/actions/admin";
+import { addMember, removeMember, resetPin, toggleIgnoreVotes, toggleRole, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
 import { positionLabel } from "@/lib/positions";
 import { PlayerEditor, type EditablePlayer } from "./player-editor";
@@ -14,6 +14,7 @@ type Row = EditablePlayer & {
   hasPin: boolean;
   isMe: boolean;
   votesGiven: number;
+  votesIgnored: boolean;
 };
 
 export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: string; rows: Row[] }) {
@@ -102,11 +103,17 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
                   </p>
                 </div>
               </button>
-              <VoteProgress given={r.votesGiven} total={rows.length} />
+              <div className="flex flex-col gap-1">
+                <VoteProgress given={r.votesGiven} total={rows.length} />
+                {r.votesIgnored && <span className="text-[11px] font-semibold text-red-300">🚫 Sus votos no cuentan</span>}
+              </div>
               <div className="flex flex-wrap gap-1.5 text-xs">
                 <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>
                 {!r.isMe && (
                   <>
+                    <ActionButton disabled={pending} onClick={() => run(toggleIgnoreVotes, r.id)}>
+                      {r.votesIgnored ? "Volver a contar sus votos" : "Anular sus votos"}
+                    </ActionButton>
                     <ActionButton disabled={pending} onClick={() => run(toggleRole, r.id)}>
                       {r.role === "ORGANIZER" ? "Hacer jugador" : "Hacer organizador"}
                     </ActionButton>

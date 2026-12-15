@@ -47,6 +47,7 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
     hasPin: Boolean(m.person.pinHash),
     isMe: m.person.id === user.id,
     votesGiven: Math.min(given.get(m.id) ?? 0, members.length),
+    votesIgnored: m.votesIgnored,
   }));
 
   return (
