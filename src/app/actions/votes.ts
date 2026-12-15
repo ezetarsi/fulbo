@@ -26,10 +26,13 @@ export async function submitVote(slug: string, targetId: string, stats: Stats): 
   }
   const data = clean as { tiro: number; pase: number; gambeta: number; ritmo: number; defensa?: number };
 
+  // Un voto anulado por el organizador vuelve a contar solo si el votante le cambia los puntajes.
+  const prev = await db.vote.findUnique({ where: { voterId_targetId: { voterId: membership.id, targetId: target.id } } });
+  const changed = prev && Object.entries(data).some(([k, v]) => prev[k as keyof typeof data] !== v);
   await db.vote.upsert({
     where: { voterId_targetId: { voterId: membership.id, targetId: target.id } },
     create: { voterId: membership.id, targetId: target.id, ...data },
-    update: data,
+    update: { ...data, ...(changed ? { ignored: false } : {}) },
   });
   revalidatePath(`/o/${slug}`, "layout");
   revalidatePath("/");
