@@ -1,9 +1,12 @@
 "use server";
 
+import { randomInt } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireOrganizer } from "@/lib/auth";
-import { identifierWhere, parseIdentifier } from "@/lib/format";
+import { firstName, identifierWhere, parseIdentifier } from "@/lib/format";
+import { notify } from "@/lib/notify";
 import { deletePlayerPhoto, savePlayerPhoto } from "@/lib/photos";
 
 export type AdminResult = { ok: boolean; message: string };
@@ -61,6 +64,7 @@ export async function addMember(slug: string, form: FormData): Promise<AdminResu
       create: { organizationId: org.id, personId: existing.id, invitedById: user.id, role },
       update: { status: "PENDING", role, invitedById: user.id, createdAt: new Date(), respondedAt: null },
     });
+    await notifyInvite(existing.id, org, user, role);
     revalidatePath(`/o/${slug}`, "layout");
     // No se muestra el nombre: saber un DNI no alcanza para averiguar de quién es.
     return { ok: true, message: `Ese ${what} ya tiene cuenta: le mandamos la invitación. Cuando la acepte, aparece en el plantel.` };
@@ -87,6 +91,7 @@ export async function addMember(slug: string, form: FormData): Promise<AdminResu
     return { ok: false, message: (e as Error).message };
   }
   await db.invitation.create({ data: { organizationId: org.id, personId: person.id, invitedById: user.id, role } });
+  await notifyInvite(person.id, org, user, role);
   revalidatePath(`/o/${slug}`, "layout");
   return {
     ok: true,
@@ -94,17 +99,34 @@ export async function addMember(slug: string, form: FormData): Promise<AdminResu
   };
 }
 
+async function notifyInvite(
+  personId: string,
+  org: { id: string; name: string },
+  by: { name: string; nickname: string | null },
+  role: "ASSISTANT" | "MEMBER",
+) {
+  await notify([personId], {
+    kind: "INVITATION",
+    organizationId: org.id,
+    title: `📩 Te convocaron a ${org.name}`,
+    body: `${by.nickname?.trim() || firstName(by.name)} te invita${role === "ASSISTANT" ? " como ayudante" : ""}. Aceptá para sumarte al plantel.`,
+    url: "/?elegir=1",
+  });
+}
+
 /** Cancela una invitación pendiente. */
 export async function cancelInvitation(slug: string, invitationId: string): Promise<AdminResult> {
   const { org } = await requireOrganizer(slug);
   const inv = await db.invitation.findFirst({
     where: { id: invitationId, organizationId: org.id, status: { in: ["PENDING", "DECLINED"] } },
-    include: { person: { select: { name: true } } },
+    include: { person: { select: { name: true, createdByOrgId: true } } },
   });
   if (!inv) return { ok: false, message: "Esa invitación ya no está pendiente." };
   await db.invitation.update({ where: { id: inv.id }, data: { status: "CANCELLED", respondedAt: new Date() } });
   revalidatePath(`/o/${slug}`, "layout");
-  return { ok: true, message: `Cancelaste la invitación de ${inv.person.name}.` };
+  // De una cuenta que no dio de alta esta orga no se revela el nombre.
+  const who = inv.person.createdByOrgId === org.id ? ` de ${inv.person.name}` : "";
+  return { ok: true, message: `Cancelaste la invitación${who}.` };
 }
 
 /** Edita nombre, apodo, posición y foto de un jugador de la organización. */
@@ -114,7 +136,7 @@ export async function updatePlayer(slug: string, membershipId: string, form: For
   if (target.personId !== ctx.user.id && !(await controlsPerson(ctx, target.personId, { requireMain: false }))) {
     return {
       ok: false,
-      message: `${target.person.name} también está en otra organización o tiene otro rol: sus datos los cambia él desde su perfil.`,
+      message: `Los datos de ${target.person.name} los cambia él desde su perfil (no los dio de alta esta organización, o está en otra).`,
     };
   }
   const profile = readProfile(form);
@@ -190,6 +212,17 @@ export async function resetPin(slug: string, membershipId: string): Promise<Admi
   if (!(await controlsPerson(ctx, target.personId, { requireMain: true }))) {
     return { ok: false, message: `No podés resetear el PIN de ${target.person.name}. Pedíselo al super admin.` };
   }
+  // Un organizador o ayudante sin PIN no puede elegir uno solo (sería reclamable sabiendo el DNI):
+  // en ese caso el super admin le genera un PIN temporal para pasárselo en persona.
+  const elevated = await db.membership.count({ where: { personId: target.personId, role: { not: "MEMBER" } } });
+  if (elevated > 0) {
+    const temp = String(randomInt(0, 10000)).padStart(4, "0");
+    await db.person.update({
+      where: { id: target.personId },
+      data: { pinHash: await bcrypt.hash(temp, 10), failedAttempts: 0, lockedUntil: null },
+    });
+    return { ok: true, message: `PIN temporal de ${target.person.name}: ${temp}. Pasáselo y que lo cambie desde su perfil.` };
+  }
   await db.person.update({
     where: { id: target.personId },
     data: { pinHash: null, failedAttempts: 0, lockedUntil: null },
@@ -219,10 +252,34 @@ export async function setRole(slug: string, membershipId: string, role: "ORGANIZ
   if (!isMainOrganizer) return { ok: false, message: "Solo el organizador designa ayudantes." };
   if (!(role in ROLE_NAMES)) return { ok: false, message: "Rol inválido." };
   if (target.personId === user.id) return { ok: false, message: "No podés cambiar tu propio rol." };
+  if (role !== "MEMBER" && !target.person.pinHash) {
+    return { ok: false, message: `${target.person.name} todavía no eligió su PIN. Cuando entre por primera vez, lo podés hacer ayudante.` };
+  }
   if ((role === "ORGANIZER" || target.role === "ORGANIZER") && !user.isSuperAdmin) {
     return { ok: false, message: "Solo el super admin cambia organizadores." };
   }
   await db.membership.update({ where: { id: target.id }, data: { role } });
   revalidatePath(`/o/${slug}`, "layout");
   return { ok: true, message: `${target.person.name} ahora es ${ROLE_NAMES[role]}.` };
+}
+
+/** Activa o apaga los avisos de votos todo 1 o todo 10 del plantel. */
+export async function setVoteAlerts(slug: string, enabled: boolean): Promise<AdminResult> {
+  const { org } = await requireOrganizer(slug);
+  await db.organization.update({ where: { id: org.id }, data: { voteAlerts: Boolean(enabled) } });
+  revalidatePath(`/o/${slug}`, "layout");
+  return { ok: true, message: enabled ? "Te vamos a avisar de los votos todo 1 o todo 10." : "Avisos de votos apagados." };
+}
+
+/** Revisa un voto extremo: anularlo (deja de contar) o dejar que cuente. */
+export async function reviewVote(slug: string, voteId: string, annul: boolean): Promise<AdminResult> {
+  const { org } = await requireOrganizer(slug);
+  const res = await db.vote.updateMany({
+    where: { id: voteId, voter: { organizationId: org.id } },
+    data: { alertReviewed: true, ...(annul ? { ignored: true } : {}) },
+  });
+  if (res.count === 0) return { ok: false, message: "Ese voto ya no existe." };
+  revalidatePath(`/o/${slug}`, "layout");
+  revalidatePath("/");
+  return { ok: true, message: annul ? "Voto anulado: ya no cuenta en el promedio." : "Listo, ese voto cuenta." };
 }

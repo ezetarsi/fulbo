@@ -7,6 +7,8 @@ import { requireMembership, requireOrganizer } from "@/lib/auth";
 import { ratingsForOrg, overall } from "@/lib/stats";
 import { balanceTeams } from "@/lib/teams";
 import { mvpWindow } from "@/lib/mvp";
+import { notify } from "@/lib/notify";
+import { formatMatchDate, formatTime } from "@/lib/datetime";
 
 export type MatchResult = { ok: boolean; message: string };
 
@@ -43,6 +45,18 @@ export async function createMatch(slug: string, form: FormData): Promise<MatchRe
       signups: joinMe && membership ? { create: { membershipId: membership.id } } : undefined,
     },
   });
+  const members = await db.membership.findMany({ where: { organizationId: org.id }, select: { personId: true } });
+  const place = location ? ` en ${location}` : "";
+  await notify(
+    members.map((m) => m.personId).filter((id) => id !== membership?.personId),
+    {
+      kind: "MATCH_NEW",
+      organizationId: org.id,
+      title: `⚽ Partido nuevo en ${org.name}`,
+      body: `${formatMatchDate(startsAt)}, ${formatTime(startsAt)} h${place}. ¿Te anotás?`,
+      url: `/o/${slug}/partidos/${match.id}`,
+    },
+  );
   refresh(slug);
   redirect(`/o/${slug}/partidos/${match.id}`);
 }
