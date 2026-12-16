@@ -38,6 +38,13 @@ export function TopBar({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <Link
+          href="/descargar"
+          title="Bajate la app para Android"
+          className="hidden rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/20 sm:inline-block"
+        >
+          📲 App
+        </Link>
         <Suspense fallback={null}>
           <InviteAlert />
         </Suspense>
