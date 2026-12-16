@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { logout } from "@/app/actions/auth";
-import { MyPhoto } from "./my-photo";
+import { Avatar } from "./avatar";
 import { Logo } from "./logo";
 
 export function TopBar({
@@ -57,7 +57,9 @@ export function TopBar({
             ⚙️<span className="hidden sm:inline"> Panel organizador</span>
           </Link>
         )}
-        <MyPhoto name={user.name} photoUrl={user.photoUrl} />
+        <Link href="/perfil" aria-label="Mi perfil" title="Mi perfil" className="rounded-full transition hover:scale-105">
+          <Avatar name={user.name} photoUrl={user.photoUrl} size={34} />
+        </Link>
         <form action={logout}>
           <button className="rounded-full px-2 py-1 text-xs text-white/60 transition hover:bg-white/10 hover:text-white">
             Salir

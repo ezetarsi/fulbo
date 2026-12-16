@@ -4,7 +4,6 @@ import { useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { initials } from "@/lib/format";
 import { Streak, type StreakInfo } from "./streak";
-import { positionLabel } from "@/lib/positions";
 import { BASE_KEYS, STAT_DEFS, average, statKeys, type StatKey } from "@/lib/stat-defs";
 
 export type CardStats = Partial<Record<StatKey, number | null>> | null;
@@ -34,7 +33,6 @@ export function PlayerCard({
   name,
   nickname,
   photoUrl,
-  position,
   stats,
   badge,
   index = 0,
@@ -119,7 +117,7 @@ export function PlayerCard({
                 {overall !== null ? fmt(overall) : "?"}
               </span>
               <span className="mt-1 w-full border-t border-black/20 pt-1 text-center text-[10px] font-bold tracking-widest opacity-70">
-                {position ?? (overall !== null ? "PROM" : "S/V")}
+                {overall !== null ? "MEDIA" : "S/V"}
               </span>
               {mvps > 0 && (
                 <span
@@ -169,7 +167,6 @@ export function PlayerCard({
             <span className="text-[11px] text-white/60">{name}</span>
             <span className="my-2 h-px w-full bg-gold-400/30" />
             <dl className="flex w-full flex-col gap-1 text-[11px]">
-              <Row label="Posición" value={positionLabel(position) ?? "Sin definir"} />
               {details.map((d) => (
                 <Row key={d.label} label={d.label} value={d.value} />
               ))}

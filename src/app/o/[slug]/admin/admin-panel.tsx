@@ -5,7 +5,6 @@ import { callAction } from "@/lib/call-action";
 import { AnimatePresence, motion } from "motion/react";
 import { addMember, removeMember, resetPin, toggleIgnoreVotes, toggleRole, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
-import { positionLabel } from "@/lib/positions";
 import { PlayerEditor, type EditablePlayer } from "./player-editor";
 
 type Row = EditablePlayer & {
@@ -98,7 +97,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
                   </p>
                   <p className="text-xs text-white/50">
                     DNI ···{r.dniTail} · {r.role === "ORGANIZER" ? "Organizador" : "Jugador"}
-                    {r.position && ` · ${positionLabel(r.position)}`} ·{" "}
+ ·{" "}
                     {r.hasPin ? "ya entró" : <span className="text-amber-300">todavía no entró</span>}
                   </p>
                 </div>
