@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { apkQrSvg } from "@/lib/qr";
 
 export const metadata: Metadata = { title: "Bajate la app · Fulbo" };
 
@@ -11,7 +12,8 @@ const STEPS = [
   "Aceptá las notificaciones para enterarte de cada partido nuevo.",
 ];
 
-export default function DescargarPage() {
+export default async function DescargarPage() {
+  const qr = await apkQrSvg();
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center gap-6 px-4 py-10 text-center">
       <Logo className="text-6xl" />
@@ -23,6 +25,17 @@ export default function DescargarPage() {
           Fulbo para Android
         </h1>
         <p className="mt-1 text-sm text-emerald-100/70">Con notificaciones de partidos nuevos e invitaciones.</p>
+        {/* Desde la compu: escanear con el celu y se baja solo */}
+        <div className="mt-5 hidden flex-col items-center gap-2 sm:flex">
+          <div
+            className="w-52 rounded-2xl bg-white p-3 shadow-[0_0_40px_rgba(57,255,136,0.35)]"
+            dangerouslySetInnerHTML={{ __html: qr }}
+            role="img"
+            aria-label="Código QR para bajar la app"
+          />
+          <p className="text-sm font-semibold text-white">Escaneá con la cámara del celu</p>
+          <p className="text-xs text-emerald-100/60">y se baja la app sola.</p>
+        </div>
         <a
           href="/descargar/fulbo.apk"
           className="mt-5 inline-block rounded-full bg-neon px-8 py-3 text-lg font-bold text-pitch-950 shadow-[0_0_30px_rgba(57,255,136,0.45)] transition hover:scale-105"
