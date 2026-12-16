@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Avatar } from "./avatar";
 import { resizeImage } from "@/lib/resize-image";
+import { PhotoCropper } from "./photo-cropper";
 import { callAction } from "@/lib/call-action";
 import { updateMyPhoto } from "@/app/actions/profile";
 
@@ -54,6 +55,9 @@ function PhotoSheet({ name, photoUrl, onClose }: { name: string; photoUrl: strin
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [source, setSource] = useState<string | null>(photoUrl); // foto completa, para volver a encuadrar
+  const [committedSource, setCommittedSource] = useState<string | null>(photoUrl);
+  const [cropping, setCropping] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -74,10 +78,18 @@ function PhotoSheet({ name, photoUrl, onClose }: { name: string; photoUrl: strin
     setError(null);
     setProcessing(true);
     try {
-      const small = await resizeImage(f);
-      setFile(small);
-      setPreview(URL.createObjectURL(small));
+      const big = await resizeImage(f, 1600);
       setRemove(false);
+      if (big === f) {
+        // El navegador no la puede abrir (ej. HEIC): se sube tal cual y la recorta el servidor.
+        setFile(f);
+        setPreview(null);
+        setSource(null);
+        setCommittedSource(null);
+        return;
+      }
+      setSource(URL.createObjectURL(big));
+      setCropping(true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -122,15 +134,33 @@ function PhotoSheet({ name, photoUrl, onClose }: { name: string; photoUrl: strin
       >
         <h2 className="font-[family-name:var(--font-display)] text-4xl tracking-wide">Mi foto</h2>
         <p className="mb-5 text-sm text-white/60">Se ve en tu carta y en todas tus organizaciones.</p>
-        <motion.div
-          key={preview ?? "none"}
-          initial={{ scale: 0.8, rotate: -6, opacity: 0 }}
-          animate={{ scale: 1, rotate: 0, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 220, damping: 14 }}
-          className="mx-auto w-fit"
-        >
-          <Avatar name={name} photoUrl={preview} size={150} className="!ring-4 !ring-neon/60" />
-        </motion.div>
+        {cropping && source ? (
+          <PhotoCropper
+            key={source}
+            src={source}
+            onCancel={() => {
+              setSource(committedSource);
+              setCropping(false);
+            }}
+            onDone={(f, url) => {
+              setCommittedSource(source);
+              setFile(f);
+              setPreview(url);
+              setRemove(false);
+              setCropping(false);
+            }}
+          />
+        ) : (
+          <motion.div
+            key={preview ?? "none"}
+            initial={{ scale: 0.8, rotate: -6, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 220, damping: 14 }}
+            className="mx-auto w-fit"
+          >
+            <Avatar name={name} photoUrl={preview} size={150} className="!ring-4 !ring-neon/60" />
+          </motion.div>
+        )}
         <AnimatePresence>
           {done && (
             <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 font-bold text-neon">
@@ -138,7 +168,7 @@ function PhotoSheet({ name, photoUrl, onClose }: { name: string; photoUrl: strin
             </motion.p>
           )}
         </AnimatePresence>
-        <div className="mt-5 flex flex-wrap justify-center gap-2 text-sm">
+        <div className={`mt-5 flex flex-wrap justify-center gap-2 text-sm ${cropping ? "hidden" : ""}`}>
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -147,11 +177,22 @@ function PhotoSheet({ name, photoUrl, onClose }: { name: string; photoUrl: strin
           >
             {processing ? "Procesando…" : preview ? "📷 Elegir otra" : "📷 Elegir foto"}
           </button>
+          {source && preview && (
+            <button
+              type="button"
+              onClick={() => setCropping(true)}
+              className="rounded-full bg-white/10 px-4 py-2 font-semibold transition hover:bg-white/20"
+            >
+              ✥ Encuadrar
+            </button>
+          )}
           {preview && (
             <button
               type="button"
               onClick={() => {
                 setFile(null);
+                setSource(null);
+                setCommittedSource(null);
                 setPreview(null);
                 setRemove(Boolean(photoUrl));
               }}
@@ -161,22 +202,40 @@ function PhotoSheet({ name, photoUrl, onClose }: { name: string; photoUrl: strin
             </button>
           )}
         </div>
-        <p className="mt-2 text-xs text-white/40">Se recorta cuadrada, centrada en la cara.</p>
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+        {!cropping && file && !preview && (
+          <p className="mt-2 text-xs text-white/60">Foto lista para subir (este formato no se puede encuadrar acá).</p>
+        )}
+        {!cropping && preview && source && (
+          <p className="mt-2 text-xs text-white/40">Tocá “Encuadrar” para moverla o hacer zoom.</p>
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
         {error && (
           <p role="alert" className="mt-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">
             {error}
           </p>
         )}
         <div className="mt-5 flex gap-2">
-          <button type="button" onClick={onClose} className="flex-1 rounded-2xl px-4 py-3 text-sm text-white/60 hover:bg-white/10">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-2xl px-4 py-3 text-sm text-white/60 hover:bg-white/10"
+          >
             Cancelar
           </button>
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={save}
-            disabled={!changed || pending || processing}
+            disabled={!changed || pending || processing || cropping}
             className="flex-[2] rounded-2xl bg-neon px-5 py-3 font-bold text-pitch-950 shadow-[0_10px_30px_-10px_rgba(57,255,136,0.8)] disabled:opacity-50"
           >
             {pending ? "Guardando…" : "Guardar"}
