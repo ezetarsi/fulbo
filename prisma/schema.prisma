@@ -51,6 +51,7 @@ model Person {
   invitations     Invitation[]   @relation("Invitee")
   invitationsSent Invitation[]   @relation("Inviter")
   notifications   Notification[]
+  pushSubscriptions PushSubscription[]
 }
 
 // Convocatoria a una organización. La membresía recién existe cuando la persona acepta.
@@ -200,4 +201,19 @@ model Notification {
   organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([personId, readAt])
+}
+
+// Suscripciones Web Push (navegador o app de Android). Una persona puede tener varias (celu, compu...).
+model PushSubscription {
+  id         String   @id @default(cuid())
+  personId   String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
 }

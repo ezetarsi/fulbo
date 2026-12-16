@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { sendPush } from "./push";
 import type { NotificationKind } from "@prisma/client";
 
 export type NotifyInput = { kind: NotificationKind; title: string; body: string; url: string; organizationId?: string | null };
@@ -12,6 +13,8 @@ export async function notify(personIds: string[], n: NotifyInput) {
     await db.notification.createMany({
       data: ids.map((personId) => ({ personId, organizationId: n.organizationId ?? null, kind: n.kind, title: n.title, body: n.body, url: n.url })),
     });
+    // Push al celu/navegador (y a la app de Android). Mismo tag por tipo y URL: si se repite, reemplaza.
+    await sendPush(ids, { title: n.title, body: n.body, url: n.url, tag: `${n.kind}:${n.url}` });
   } catch (e) {
     console.error("[notify]", e);
   }
