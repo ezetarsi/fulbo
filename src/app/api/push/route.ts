@@ -2,9 +2,10 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getSessionPersonId } from "@/lib/session";
 import { sendPush, vapidPublicKey } from "@/lib/push";
+import { isAllowedPushEndpoint } from "@/lib/push-hosts";
 
 const subSchema = z.object({
-  endpoint: z.url().max(2000),
+  endpoint: z.url().max(2000).refine(isAllowedPushEndpoint, "Servicio de push no permitido"),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 

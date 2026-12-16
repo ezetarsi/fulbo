@@ -1,6 +1,7 @@
 import "server-only";
 import { sendNotification, setVapidDetails, type PushSubscription as WebPushSubscription } from "web-push";
 import { db } from "./db";
+import { isAllowedPushEndpoint } from "./push-hosts";
 
 /**
  * Notificaciones push (Web Push). Llegan al navegador y, dentro de la app de Android (TWA),
@@ -41,7 +42,9 @@ export async function sendPush(personIds: string[], payload: PushPayload): Promi
   const ids = [...new Set(personIds)];
   if (ids.length === 0 || !ensureVapid()) return { sent: 0, failed: 0 };
 
-  const subs = await db.pushSubscription.findMany({ where: { personId: { in: ids } } });
+  const subs = (await db.pushSubscription.findMany({ where: { personId: { in: ids } } })).filter((s) =>
+    isAllowedPushEndpoint(s.endpoint),
+  );
   const body = JSON.stringify(payload);
   let sent = 0;
   let failed = 0;
