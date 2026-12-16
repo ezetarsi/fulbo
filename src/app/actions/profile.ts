@@ -36,22 +36,24 @@ export async function updateProfile(fields: ProfileFields): Promise<ProfileResul
   const user = await requireUser();
   const name = String(fields.name ?? "").trim().replace(/\s+/g, " ");
   const nickname = String(fields.nickname ?? "").trim().replace(/\s+/g, " ") || null;
-  const dni = normalizeDni(String(fields.dni ?? ""));
+  const dni = normalizeDni(String(fields.dni ?? "")) || null;
   const email = String(fields.email ?? "").trim().toLowerCase() || null;
   const phone = normalizePhone(String(fields.phone ?? "")) || null;
 
   if (name.length < 2 || name.length > 60) return { ok: false, message: "Poné tu nombre y apellido (2 a 60 caracteres)." };
   if (nickname && nickname.length > 16) return { ok: false, message: "El apodo puede tener hasta 16 caracteres." };
-  if (!isValidDni(dni)) return { ok: false, message: "Ingresá un DNI válido (solo números)." };
+  if (dni && !isValidDni(dni)) return { ok: false, message: "Ingresá un DNI válido (solo números)." };
   if (email && !isValidEmail(email)) return { ok: false, message: "El correo no parece válido." };
   if (phone && !isValidPhone(phone)) return { ok: false, message: "El celular tiene que tener 10 números con característica (ej: 11 5555 6666)." };
 
+  if (!dni && !phone) return { ok: false, message: "Dejá cargado tu DNI o tu celular: es con lo que entrás." };
+
   const clash = await db.person.findFirst({
-    where: { id: { not: user.id }, OR: [{ dni }, ...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])] },
+    where: { id: { not: user.id }, OR: [...(dni ? [{ dni }] : []), ...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])] },
     select: { dni: true, email: true, phone: true },
   });
   if (clash) {
-    const what = clash.dni === dni ? "Ese DNI" : email && clash.email === email ? "Ese correo" : "Ese celular";
+    const what = dni && clash.dni === dni ? "Ese DNI" : email && clash.email === email ? "Ese correo" : "Ese celular";
     return { ok: false, message: `${what} ya lo usa otra persona. Si es tuyo, hablá con el organizador.` };
   }
 

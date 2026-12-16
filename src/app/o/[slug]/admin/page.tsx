@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireOrganizer } from "@/lib/auth";
 import { completeVoteWhere } from "@/lib/stats";
+import { identifierTail } from "@/lib/format";
 import { TopBar } from "@/components/top-bar";
 import { LoadingBall } from "@/components/loading-ball";
 import { AdminPanel } from "./admin-panel";
@@ -18,7 +19,7 @@ export default function AdminPage({ params }: PageProps<"/o/[slug]/admin">) {
 async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["params"] }) {
   const { slug } = await params;
   const { user, org, isMainOrganizer } = await requireOrganizer(slug);
-  const [members, myOrgCount, votesByVoter] = await Promise.all([
+  const [members, myOrgCount, votesByVoter, invitations] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "desc" }],
@@ -27,12 +28,14 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
           select: {
             id: true,
             dni: true,
+            phone: true,
             name: true,
             nickname: true,
             position: true,
             photoUrl: true,
             pinHash: true,
             isSuperAdmin: true,
+            createdByOrgId: true,
             memberships: { select: { organizationId: true, role: true } },
           },
         },
@@ -45,7 +48,29 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
       where: { voter: { organizationId: org.id }, target: { organizationId: org.id }, ...completeVoteWhere(org.defenseStat) },
       _count: { _all: true },
     }),
+    db.invitation.findMany({
+      where: { organizationId: org.id, status: { in: ["PENDING", "DECLINED"] } },
+      orderBy: { createdAt: "desc" },
+      include: {
+        person: { select: { name: true, nickname: true, photoUrl: true, dni: true, phone: true, pinHash: true, createdByOrgId: true } },
+      },
+    }),
   ]);
+  // Hasta que acepte, de alguien que ya tenía cuenta solo se ve el final del DNI o celular (no su nombre ni su foto).
+  const invites = invitations.map((i) => {
+    const own = i.person.createdByOrgId === org.id;
+    return {
+    id: i.id,
+    name: own ? i.person.name : "Cuenta existente",
+    nickname: own ? i.person.nickname : null,
+    photoUrl: own ? i.person.photoUrl : null,
+    idTail: identifierTail(i.person),
+    role: i.role,
+    status: i.status as "PENDING" | "DECLINED",
+    registered: Boolean(i.person.pinHash),
+    sentAt: i.createdAt.toLocaleDateString("es-AR", { day: "numeric", month: "short" }),
+    };
+  });
   const given = new Map(votesByVoter.map((v) => [v.voterId, v._count._all]));
 
   const rows = members.map((m) => ({
@@ -54,7 +79,7 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
     nickname: m.person.nickname,
     position: m.person.position,
     photoUrl: m.person.photoUrl,
-    dniTail: m.person.dni.slice(-3),
+    idTail: identifierTail(m.person),
     role: m.role,
     hasPin: Boolean(m.person.pinHash),
     isMe: m.person.id === user.id,
@@ -63,7 +88,9 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
     // Mismo criterio que controlsPerson en actions/admin.ts: datos y PIN son globales.
     canManage:
       user.isSuperAdmin ||
-      (!m.person.isSuperAdmin && m.person.memberships.every((pm) => pm.organizationId === org.id && pm.role === "MEMBER")),
+      (!m.person.isSuperAdmin &&
+        m.person.createdByOrgId === org.id &&
+        m.person.memberships.every((pm) => pm.organizationId === org.id && pm.role === "MEMBER")),
   }));
 
   return (
@@ -75,10 +102,10 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
         </Link>
         <h1 className="mt-2 font-[family-name:var(--font-display)] text-5xl tracking-wide">Panel del organizador</h1>
         <p className="mb-8 text-white/60">
-          Convocá jugadores a <strong style={{ color: org.accentColor }}>{org.name}</strong> con su DNI. Entran con el DNI y la
-          primera vez eligen su PIN. Tocá un jugador para editar su foto y apodo.
+          Convocá jugadores a <strong style={{ color: org.accentColor }}>{org.name}</strong> con su DNI o celular. Les llega
+          una invitación y, cuando la aceptan, aparecen en el plantel.
         </p>
-        <AdminPanel slug={org.slug} orgName={org.name} rows={rows} isMainOrganizer={isMainOrganizer} />
+        <AdminPanel slug={org.slug} orgName={org.name} rows={rows} invites={invites} isMainOrganizer={isMainOrganizer} />
       </main>
     </>
   );

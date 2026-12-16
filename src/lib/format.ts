@@ -39,3 +39,27 @@ export function initials(name: string) {
 export function firstName(name: string) {
   return name.trim().split(/\s+/)[0] ?? name;
 }
+
+export type Identifier = { kind: "dni"; dni: string } | { kind: "phone"; phone: string };
+
+/** DNI (6 a 9 números) o celular (10 números con característica, acepta +54 9 y 0). */
+export function parseIdentifier(raw: string): Identifier | null {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length >= 10) {
+    const phone = normalizePhone(digits);
+    return isValidPhone(phone) ? { kind: "phone", phone } : null;
+  }
+  return isValidDni(digits) ? { kind: "dni", dni: digits } : null;
+}
+
+/** Filtro de Prisma para buscar una persona por DNI o celular. */
+export function identifierWhere(id: Identifier) {
+  return id.kind === "dni" ? { dni: id.dni } : { phone: id.phone };
+}
+
+/** Para mostrar: "DNI ···222" o "Cel ···666". */
+export function identifierTail(p: { dni: string | null; phone: string | null }) {
+  if (p.dni) return `DNI ···${p.dni.slice(-3)}`;
+  if (p.phone) return `Cel ···${p.phone.slice(-3)}`;
+  return "Sin DNI";
+}

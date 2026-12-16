@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { Avatar } from "@/components/avatar";
+import { Invitations, type PendingInvitation } from "@/components/invitations";
 
 type OrgPreview = {
   slug: string;
@@ -25,7 +26,17 @@ type OtherOrg = {
   createdAt: string;
 };
 
-export function OrgPicker({ greetingName, orgs, others }: { greetingName: string; orgs: OrgPreview[]; others: OtherOrg[] }) {
+export function OrgPicker({
+  greetingName,
+  orgs,
+  others,
+  invitations,
+}: {
+  greetingName: string;
+  orgs: OrgPreview[];
+  others: OtherOrg[];
+  invitations: PendingInvitation[];
+}) {
   return (
     <div className="w-full">
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-10 text-center">
@@ -34,12 +45,16 @@ export function OrgPicker({ greetingName, orgs, others }: { greetingName: string
         </h1>
         <p className="mt-2 text-emerald-100/60">
           {orgs.length === 0
-            ? "Todavía no estás en ninguna organización. Armá la tuya o esperá que te convoquen."
+            ? invitations.length > 0
+              ? "Tenés invitaciones esperando. ¡Aceptalas y a jugar!"
+              : "Todavía no estás en ninguna organización. Armá la tuya o esperá que te convoquen."
             : orgs.length === 1
               ? "Estás convocado en 1 organización"
               : `Estás convocado en ${orgs.length} organizaciones`}
         </p>
       </motion.div>
+
+      <Invitations invitations={invitations} />
 
       <div className="grid gap-6 sm:grid-cols-2">
         {orgs.map((org, i) => (

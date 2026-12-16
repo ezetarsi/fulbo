@@ -3,14 +3,26 @@
 import { useEffect, useState, useTransition } from "react";
 import { callAction } from "@/lib/call-action";
 import { AnimatePresence, motion } from "motion/react";
-import { addMember, removeMember, resetPin, setRole, toggleIgnoreVotes, updatePlayer, type AdminResult } from "@/app/actions/admin";
+import { addMember, cancelInvitation, removeMember, resetPin, setRole, toggleIgnoreVotes, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
 import { PlayerEditor, type EditablePlayer } from "./player-editor";
 
 const ROLE_LABEL = { ORGANIZER: "Organizador", ASSISTANT: "Ayudante", MEMBER: "Jugador" } as const;
 
+type Invite = {
+  id: string;
+  name: string;
+  nickname: string | null;
+  photoUrl: string | null;
+  idTail: string;
+  role: "ORGANIZER" | "ASSISTANT" | "MEMBER";
+  status: "PENDING" | "DECLINED";
+  registered: boolean;
+  sentAt: string;
+};
+
 type Row = EditablePlayer & {
-  dniTail: string;
+  idTail: string;
   role: "ORGANIZER" | "ASSISTANT" | "MEMBER";
   hasPin: boolean;
   isMe: boolean;
@@ -23,11 +35,13 @@ export function AdminPanel({
   slug,
   orgName,
   rows,
+  invites,
   isMainOrganizer,
 }: {
   slug: string;
   orgName: string;
   rows: Row[];
+  invites: Invite[];
   isMainOrganizer: boolean; // organizador (o super admin): puede designar ayudantes y sacar a cualquiera
 }) {
   const [toast, setToast] = useState<AdminResult | null>(null);
@@ -84,6 +98,55 @@ export function AdminPanel({
 
       <VotingSummary rows={rows} />
 
+      {invites.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <p className="text-xs font-semibold tracking-widest text-white/50">INVITACIONES</p>
+          <ul className="flex flex-col gap-2">
+            <AnimatePresence initial={false}>
+              {invites.map((inv) => (
+                <motion.li
+                  key={inv.id}
+                  layout
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: 40, height: 0 }}
+                  className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-white/15 px-4 py-3"
+                >
+                  <Avatar name={inv.name} photoUrl={inv.photoUrl} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">
+                      {inv.name}
+                      {inv.nickname && <span className="text-white/50"> “{inv.nickname}”</span>}
+                    </p>
+                    <p className="text-xs text-white/50">
+                      {inv.idTail} · {ROLE_LABEL[inv.role]} · enviada el {inv.sentAt} ·{" "}
+                      {inv.status === "DECLINED" ? (
+                        <span className="text-red-300">la rechazó</span>
+                      ) : inv.registered ? (
+                        <span className="text-amber-300">esperando que acepte</span>
+                      ) : (
+                        <span className="text-amber-300">todavía no entró a Fulbo</span>
+                      )}
+                    </p>
+                  </div>
+                  {inv.status === "PENDING" ? (
+                    <motion.span
+                      className="h-2.5 w-2.5 rounded-full bg-amber-300"
+                      animate={{ opacity: [1, 0.3, 1] }}
+                      transition={{ repeat: Infinity, duration: 1.6 }}
+                      aria-hidden
+                    />
+                  ) : null}
+                  <ActionButton danger disabled={pending} onClick={() => run(cancelInvitation, inv.id)}>
+                    {inv.status === "PENDING" ? "Cancelar" : "Quitar"}
+                  </ActionButton>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        </section>
+      )}
+
       <ul className="flex flex-col gap-2">
         <AnimatePresence initial={false}>
           {rows.map((r, i) => (
@@ -109,7 +172,7 @@ export function AdminPanel({
                     {r.isMe && <span className="text-xs text-neon">(vos)</span>}
                   </p>
                   <p className="text-xs text-white/50">
-                    DNI ···{r.dniTail} · <span className={r.role === "MEMBER" ? "" : "font-semibold text-neon"}>{ROLE_LABEL[r.role]}</span> ·{" "}
+                    {r.idTail} · <span className={r.role === "MEMBER" ? "" : "font-semibold text-neon"}>{ROLE_LABEL[r.role]}</span> ·{" "}
                     {r.hasPin ? "ya entró" : <span className="text-amber-300">todavía no entró</span>}
                   </p>
                 </div>
