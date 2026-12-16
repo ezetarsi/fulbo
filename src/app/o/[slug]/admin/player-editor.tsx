@@ -113,16 +113,26 @@ export function PlayerEditor({
           <div className="flex flex-col gap-3">
             {isNew && (
               <div className="grid grid-cols-[1fr_auto] gap-3">
-                <input name="dni" inputMode="numeric" required placeholder="DNI" aria-label="DNI" className={input} />
+                <input
+                  name="identifier"
+                  inputMode="numeric"
+                  required
+                  placeholder="DNI o celular"
+                  aria-label="DNI o celular"
+                  className={input}
+                />
                 <select name="role" aria-label="Rol" defaultValue="MEMBER" className={input}>
                   <option value="MEMBER">Jugador</option>
                   {canAssign && <option value="ASSISTANT">Ayudante</option>}
                 </select>
+                <p className="col-span-2 -mt-1 text-xs text-white/50">
+                  Si ya tiene cuenta, le llega la invitación. Si no, completá el nombre y queda registrado con la invitación pendiente.
+                </p>
               </div>
             )}
             <input
               name="name"
-              required
+              required={!isNew}
               placeholder="Nombre y apellido"
               aria-label="Nombre y apellido"
               value={name}

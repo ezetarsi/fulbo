@@ -42,7 +42,25 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
     },
   });
 
-  if (memberships.length === 1 && !forcePicker && !user.isSuperAdmin) {
+  const pendingInvites = await db.invitation.findMany({
+    where: { personId: user.id, status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+    include: {
+      organization: { select: { name: true, accentColor: true, tagline: true, _count: { select: { memberships: true } } } },
+      invitedBy: { select: { name: true, nickname: true } },
+    },
+  });
+  const invitations = pendingInvites.map((i) => ({
+    id: i.id,
+    orgName: i.organization.name,
+    accentColor: i.organization.accentColor,
+    tagline: i.organization.tagline,
+    invitedBy: i.invitedBy ? i.invitedBy.nickname?.trim() || firstName(i.invitedBy.name) : null,
+    role: i.role,
+    memberCount: i.organization._count.memberships,
+  }));
+
+  if (memberships.length === 1 && !forcePicker && !user.isSuperAdmin && invitations.length === 0) {
     redirect(`/o/${memberships[0]!.organization.slug}`);
   }
 
@@ -83,7 +101,7 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
     <>
       <TopBar user={user} />
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center px-4 py-12">
-        <OrgPicker greetingName={user.nickname?.trim() || firstName(user.name)} orgs={orgs} others={others} />
+        <OrgPicker invitations={invitations} greetingName={user.nickname?.trim() || firstName(user.name)} orgs={orgs} others={others} />
       </main>
     </>
   );

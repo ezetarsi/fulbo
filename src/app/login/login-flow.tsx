@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { checkDni, login, setPin } from "@/app/actions/auth";
+import { checkDni, login, register, setPin } from "@/app/actions/auth";
 import { PinInput } from "@/components/pin-input";
 import { Logo } from "@/components/logo";
 
 type Step =
   | { kind: "dni" }
-  | { kind: "not_invited" }
+  | { kind: "register"; idKind: "dni" | "phone" }
+  | { kind: "blocked"; message: string }
   | { kind: "enter_pin"; name: string }
   | { kind: "set_pin"; name: string }
   | { kind: "welcome"; name: string };
@@ -25,6 +26,7 @@ export function LoginFlow() {
   const [dni, setDni] = useState("");
   const [pin, setPinValue] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [pending, startTransition] = useTransition();
@@ -40,9 +42,10 @@ export function LoginFlow() {
     startTransition(async () => {
       const res = await checkDni(dni);
       if (res.status === "invalid") return fail(res.message);
-      if (res.status === "not_invited") return setStep({ kind: "not_invited" });
       setPinValue("");
       setConfirm("");
+      if (res.status === "blocked") return setStep({ kind: "blocked", message: res.message });
+      if (res.status === "register") return setStep({ kind: "register", idKind: res.kind });
       setStep(res.status === "enter_pin" ? { kind: "enter_pin", name: res.name } : { kind: "set_pin", name: res.name });
     });
   }
@@ -82,6 +85,19 @@ export function LoginFlow() {
     });
   }
 
+  function submitRegister(value = confirm) {
+    if (step.kind !== "register" || name.trim().length < 2 || pin.length !== 4 || value.length !== 4) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await register(dni, name, pin, value);
+      if (!res.ok) {
+        setConfirm("");
+        return fail(res.message);
+      }
+      done(name.trim().split(/\s+/)[0] ?? name);
+    });
+  }
+
   function back() {
     setError(null);
     setStep({ kind: "dni" });
@@ -117,34 +133,88 @@ export function LoginFlow() {
           {step.kind === "dni" && (
             <motion.form key="dni" {...slide} onSubmit={submitDni} className="flex flex-col gap-4">
               <label htmlFor="dni" className="text-sm font-medium text-emerald-100/80">
-                Ingresá tu DNI
+                Ingresá tu DNI o celular
               </label>
               <input
                 id="dni"
                 inputMode="numeric"
                 autoComplete="username"
                 autoFocus
-                placeholder="30123456"
+                placeholder="DNI o 11 5555 6666"
                 value={dni}
-                onChange={(e) => setDni(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                onChange={(e) => setDni(e.target.value.replace(/\D/g, "").slice(0, 13))}
                 className="glass rounded-2xl px-5 py-4 text-center text-2xl font-bold tracking-[0.2em] text-white outline-none transition placeholder:text-white/20 focus:border-neon focus:shadow-[0_0_0_4px_rgba(57,255,136,0.2)]"
               />
               <PrimaryButton pending={pending} disabled={dni.length < 6}>
                 Entrar a la cancha
               </PrimaryButton>
+              <p className="text-center text-xs text-emerald-100/50">¿Primera vez? Poné tu DNI o celular y creás tu cuenta en un paso.</p>
             </motion.form>
           )}
 
-          {step.kind === "not_invited" && (
-            <motion.div key="ni" {...slide} className="flex flex-col items-center gap-4 text-center">
+          {step.kind === "blocked" && (
+            <motion.div key="blocked" {...slide} className="flex flex-col items-center gap-4 text-center">
               <span className="text-5xl" aria-hidden>
                 🟨
               </span>
-              <h2 className="font-[family-name:var(--font-display)] text-3xl tracking-wide">Todavía no estás convocado</h2>
-              <p className="text-sm text-emerald-100/70">
-                Tu DNI no está invitado a ninguna organización. Pedile al organizador que te sume y volvé a entrar.
-              </p>
-              <SecondaryButton onClick={back}>Probar con otro DNI</SecondaryButton>
+              <h2 className="font-[family-name:var(--font-display)] text-3xl tracking-wide">Falta un paso</h2>
+              <p className="text-sm text-emerald-100/70">{step.message}</p>
+              <SecondaryButton onClick={back}>Volver</SecondaryButton>
+            </motion.div>
+          )}
+
+          {step.kind === "register" && (
+            <motion.div key="register" {...slide} className="flex flex-col gap-5 text-center">
+              <div>
+                <h2 className="font-[family-name:var(--font-display)] text-3xl tracking-wide">¡Sumate a Fulbo!</h2>
+                <p className="mt-1 text-sm text-emerald-100/70">
+                  No hay ninguna cuenta con ese {step.idKind === "dni" ? "DNI" : "celular"}. Creala ahora.
+                </p>
+              </div>
+              <input
+                aria-label="Nombre y apellido"
+                placeholder="Nombre y apellido"
+                autoComplete="name"
+                autoFocus
+                value={name}
+                maxLength={60}
+                onChange={(e) => setName(e.target.value)}
+                className="glass rounded-2xl px-5 py-3.5 text-center text-lg font-semibold text-white outline-none transition placeholder:text-white/30 focus:border-neon"
+              />
+              <AnimatePresence>
+                {name.trim().length >= 2 && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="flex flex-col gap-2"
+                  >
+                    <span className="text-sm text-emerald-100/70">Elegí un PIN de 4 números</span>
+                    <PinInput label="PIN nuevo" value={pin} onChange={setPinValue} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {name.trim().length >= 2 && pin.length === 4 && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="flex flex-col gap-2"
+                  >
+                    <span className="text-sm text-emerald-100/70">Repetilo</span>
+                    <PinInput label="Repetir PIN" value={confirm} onChange={setConfirm} onComplete={submitRegister} autoFocus />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <PrimaryButton
+                pending={pending}
+                disabled={name.trim().length < 2 || pin.length !== 4 || confirm.length !== 4}
+                onClick={() => submitRegister()}
+              >
+                Crear cuenta y entrar
+              </PrimaryButton>
+              <SecondaryButton onClick={back}>Volver</SecondaryButton>
             </motion.div>
           )}
 
@@ -156,7 +226,7 @@ export function LoginFlow() {
                 Ingresar
               </PrimaryButton>
               <SecondaryButton onClick={back}>No soy yo</SecondaryButton>
-              <p className="text-xs text-emerald-100/50">¿Te olvidaste el PIN? Pedile al organizador que te lo resetee.</p>
+              <p className="text-xs text-emerald-100/50">¿Te olvidaste el PIN? Pedile al organizador que te dio de alta o al administrador de Fulbo.</p>
             </motion.div>
           )}
 

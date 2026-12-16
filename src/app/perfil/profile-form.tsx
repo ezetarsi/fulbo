@@ -8,7 +8,7 @@ import { PinInput } from "@/components/pin-input";
 import { callAction } from "@/lib/call-action";
 import { changePin, updateProfile, type ProfileFields, type ProfileResult } from "@/app/actions/profile";
 
-type Person = { name: string; nickname: string | null; dni: string; email: string | null; phone: string | null; photoUrl: string | null };
+type Person = { name: string; nickname: string | null; dni: string | null; email: string | null; phone: string | null; photoUrl: string | null };
 
 const input = "w-full rounded-xl bg-black/30 px-4 py-3 outline-none ring-1 ring-white/10 transition focus:ring-neon";
 
@@ -16,7 +16,7 @@ export function ProfileForm({ person }: { person: Person }) {
   const [fields, setFields] = useState<ProfileFields>({
     name: person.name,
     nickname: person.nickname ?? "",
-    dni: person.dni,
+    dni: person.dni ?? "",
     email: person.email ?? "",
     phone: person.phone ?? "",
   });
@@ -58,10 +58,10 @@ export function ProfileForm({ person }: { person: Person }) {
           <input value={fields.nickname} onChange={set("nickname")} maxLength={16} className={input} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="DNI" hint="Con esto entrás.">
+          <Field label="DNI" hint="Entrás con tu DNI o con tu celular.">
             <input value={fields.dni} onChange={set("dni")} inputMode="numeric" maxLength={10} className={input} />
           </Field>
-          <Field label="Celular" hint="Con característica, ej: 11 5555 6666.">
+          <Field label="Celular" hint="Con característica y sin el 15, ej: 11 5555 6666.">
             <input value={fields.phone} onChange={set("phone")} inputMode="tel" autoComplete="tel" maxLength={20} className={input} />
           </Field>
         </div>

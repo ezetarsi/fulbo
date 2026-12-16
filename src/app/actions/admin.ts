@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireOrganizer } from "@/lib/auth";
-import { isValidDni, normalizeDni } from "@/lib/format";
+import { identifierWhere, parseIdentifier } from "@/lib/format";
 import { deletePlayerPhoto, savePlayerPhoto } from "@/lib/photos";
 
 export type AdminResult = { ok: boolean; message: string };
@@ -31,50 +31,80 @@ async function applyPhoto(personId: string, p: ReturnType<typeof readProfile>) {
   return undefined; // sin cambios
 }
 
-/** Convoca un DNI a la organización. Si la persona ya existe (por ejemplo, está en otra orga), la reutiliza. */
+/**
+ * Convoca por DNI o celular. Si la persona ya tiene cuenta, le deja una invitación para aceptar.
+ * Si no existe, la registra (sin PIN) con la invitación pendiente. La membresía nace al aceptar.
+ */
 export async function addMember(slug: string, form: FormData): Promise<AdminResult> {
-  const { org, isMainOrganizer } = await requireOrganizer(slug);
+  const { org, user, isMainOrganizer } = await requireOrganizer(slug);
   if (form.get("role") === "ASSISTANT" && !isMainOrganizer) return { ok: false, message: "Solo el organizador designa ayudantes." };
-  const dni = normalizeDni(String(form.get("dni") ?? ""));
   const role = form.get("role") === "ASSISTANT" ? "ASSISTANT" : "MEMBER";
-  const profile = readProfile(form);
+  const id = parseIdentifier(String(form.get("identifier") ?? form.get("dni") ?? ""));
+  if (!id) return { ok: false, message: "Poné un DNI (6 a 9 números) o un celular con característica (10 números)." };
+  const what = id.kind === "dni" ? "DNI" : "celular";
 
-  if (!isValidDni(dni)) return { ok: false, message: "El DNI tiene que tener entre 6 y 9 números." };
+  const existing = await db.person.findUnique({
+    where: identifierWhere(id) as { dni: string } | { phone: string },
+    include: {
+      memberships: { where: { organizationId: org.id } },
+      invitations: { where: { organizationId: org.id } },
+    },
+  });
+
+  if (existing) {
+    if (existing.memberships.length) return { ok: false, message: `${existing.name} ya está en ${org.name}.` };
+    const prev = existing.invitations[0];
+    if (prev?.status === "PENDING") return { ok: false, message: `Ese ${what} ya tiene una invitación pendiente.` };
+    // Ya tiene cuenta: no se le toca ningún dato, solo se lo invita.
+    await db.invitation.upsert({
+      where: { organizationId_personId: { organizationId: org.id, personId: existing.id } },
+      create: { organizationId: org.id, personId: existing.id, invitedById: user.id, role },
+      update: { status: "PENDING", role, invitedById: user.id, createdAt: new Date(), respondedAt: null },
+    });
+    revalidatePath(`/o/${slug}`, "layout");
+    // No se muestra el nombre: saber un DNI no alcanza para averiguar de quién es.
+    return { ok: true, message: `Ese ${what} ya tiene cuenta: le mandamos la invitación. Cuando la acepte, aparece en el plantel.` };
+  }
+
+  const profile = readProfile(form);
+  if (!profile.name) return { ok: false, message: `No hay nadie con ese ${what}. Poné su nombre para registrarlo.` };
   const invalid = validateProfile(profile);
   if (invalid) return { ok: false, message: invalid };
 
-  const existing = await db.person.findUnique({
-    where: { dni },
-    include: { memberships: { where: { organizationId: org.id } } },
+  const person = await db.person.create({
+    data: {
+      ...(id.kind === "dni" ? { dni: id.dni } : { phone: id.phone }),
+      name: profile.name,
+      nickname: profile.nickname,
+      createdByOrgId: org.id,
+    },
   });
-  if (existing?.memberships.length) return { ok: false, message: `${existing.name} ya está en ${org.name}.` };
-
-  // Si ya existía (está en otra orga) no le pisamos los datos.
-  const person =
-    existing ??
-    (await db.person.create({
-      data: { dni, name: profile.name, nickname: profile.nickname },
-    }));
-
-  // A una persona que ya existía no se le toca nada (ni la foto): sus datos los maneja ella desde su perfil.
-  if (!existing) {
-    try {
-      const photoUrl = await applyPhoto(person.id, { ...profile, removePhoto: false });
-      if (photoUrl) await db.person.update({ where: { id: person.id }, data: { photoUrl } });
-    } catch (e) {
-      await db.person.delete({ where: { id: person.id } });
-      return { ok: false, message: (e as Error).message };
-    }
+  try {
+    const photoUrl = await applyPhoto(person.id, { ...profile, removePhoto: false });
+    if (photoUrl) await db.person.update({ where: { id: person.id }, data: { photoUrl } });
+  } catch (e) {
+    await db.person.delete({ where: { id: person.id } });
+    return { ok: false, message: (e as Error).message };
   }
-
-  await db.membership.create({ data: { personId: person.id, organizationId: org.id, role } });
+  await db.invitation.create({ data: { organizationId: org.id, personId: person.id, invitedById: user.id, role } });
   revalidatePath(`/o/${slug}`, "layout");
   return {
     ok: true,
-    message: existing
-      ? `${existing.name} ya estaba en otra organización: ahora también está en ${org.name}.`
-      : `${person.name} ya puede entrar con su DNI.`,
+    message: `${person.name} quedó registrado. Entra con su ${what}, elige su PIN y acepta la invitación.`,
   };
+}
+
+/** Cancela una invitación pendiente. */
+export async function cancelInvitation(slug: string, invitationId: string): Promise<AdminResult> {
+  const { org } = await requireOrganizer(slug);
+  const inv = await db.invitation.findFirst({
+    where: { id: invitationId, organizationId: org.id, status: { in: ["PENDING", "DECLINED"] } },
+    include: { person: { select: { name: true } } },
+  });
+  if (!inv) return { ok: false, message: "Esa invitación ya no está pendiente." };
+  await db.invitation.update({ where: { id: inv.id }, data: { status: "CANCELLED", respondedAt: new Date() } });
+  revalidatePath(`/o/${slug}`, "layout");
+  return { ok: true, message: `Cancelaste la invitación de ${inv.person.name}.` };
 }
 
 /** Edita nombre, apodo, posición y foto de un jugador de la organización. */
@@ -113,7 +143,8 @@ export async function updatePlayer(slug: string, membershipId: string, form: For
 
 /**
  * ¿Puede este organizador tocar la cuenta de la persona (resetear PIN, editar nombre, apodo o foto)?
- * Los datos y el PIN son globales, así que solo si la persona pertenece únicamente a esta orga como jugador.
+ * Los datos y el PIN son globales, así que solo si esta orga dio de alta la cuenta y la persona pertenece
+ * únicamente a esta orga como jugador.
  * Si está en otra orga, es organizador o ayudante, o es el super admin, solo el super admin puede.
  */
 async function controlsPerson(
@@ -125,9 +156,11 @@ async function controlsPerson(
   if (requireMain && !ctx.isMainOrganizer) return false;
   const person = await db.person.findUnique({
     where: { id: personId },
-    select: { isSuperAdmin: true, memberships: { select: { organizationId: true, role: true } } },
+    select: { isSuperAdmin: true, createdByOrgId: true, memberships: { select: { organizationId: true, role: true } } },
   });
   if (!person || person.isSuperAdmin) return false;
+  // Solo la organización que dio de alta la cuenta; quien se registró solo depende únicamente del super admin.
+  if (person.createdByOrgId !== ctx.org.id) return false;
   return person.memberships.every((m) => m.organizationId === ctx.org.id && m.role === "MEMBER");
 }
 

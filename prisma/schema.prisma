@@ -21,23 +21,54 @@ enum Role {
   MEMBER
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
 model Person {
-  id             String       @id @default(cuid())
-  dni            String       @unique
-  name           String
-  nickname       String?
-  email          String?      @unique
-  phone          String?      @unique
-  photoUrl       String?
-  position       Position?
-  pinHash        String?
-  failedAttempts Int          @default(0)
-  lockedUntil    DateTime?
-  isSuperAdmin   Boolean      @default(false)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  memberships    Membership[]
+  id              String       @id @default(cuid())
+  // DNI o celular: con uno alcanza para registrarse (el que se registra por celular puede no cargar DNI).
+  dni             String?      @unique
+  name            String
+  nickname        String?
+  email           String?      @unique
+  phone           String?      @unique
+  photoUrl        String?
+  position        Position?
+  pinHash         String?
+  failedAttempts  Int          @default(0)
+  lockedUntil     DateTime?
+  isSuperAdmin    Boolean      @default(false)
+  // Organización que dio de alta la cuenta (al convocar a alguien no registrado). Solo esa puede resetearle el PIN.
+  // null = se registró solo, o cuenta vieja: solo el super admin.
+  createdByOrgId  String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  memberships     Membership[]
+  invitations     Invitation[] @relation("Invitee")
+  invitationsSent Invitation[] @relation("Inviter")
   pushSubscriptions PushSubscription[]
+}
+
+// Convocatoria a una organización. La membresía recién existe cuando la persona acepta.
+model Invitation {
+  id             String           @id @default(cuid())
+  organizationId String
+  personId       String
+  invitedById    String?
+  role           Role             @default(MEMBER)
+  status         InvitationStatus @default(PENDING)
+  createdAt      DateTime         @default(now())
+  respondedAt    DateTime?
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  person         Person           @relation("Invitee", fields: [personId], references: [id], onDelete: Cascade)
+  invitedBy      Person?          @relation("Inviter", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, personId])
+  @@index([personId, status])
 }
 
 model Organization {
@@ -50,24 +81,25 @@ model Organization {
   createdAt   DateTime     @default(now())
   memberships Membership[]
   matches     Match[]
+  invitations Invitation[]
 }
 
 model Membership {
-  id             String       @id @default(cuid())
-  personId       String
-  organizationId String
-  role           Role         @default(MEMBER)
+  id               String        @id @default(cuid())
+  personId         String
+  organizationId   String
+  role             Role          @default(MEMBER)
   // El organizador puede anular los votos de alguien: siguen guardados pero no cuentan en los promedios.
-  votesIgnored   Boolean      @default(false)
-  createdAt      DateTime     @default(now())
-  person         Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  votesGiven     Vote[]       @relation("VotesGiven")
-  votesReceived  Vote[]       @relation("VotesReceived")
-  signups        MatchSignup[]
-  matchesCreated Match[]
-  mvpVotesGiven    MvpVote[] @relation("MvpVoter")
-  mvpVotesReceived MvpVote[] @relation("MvpTarget")
+  votesIgnored     Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  person           Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  votesGiven       Vote[]        @relation("VotesGiven")
+  votesReceived    Vote[]        @relation("VotesReceived")
+  signups          MatchSignup[]
+  matchesCreated   Match[]
+  mvpVotesGiven    MvpVote[]     @relation("MvpVoter")
+  mvpVotesReceived MvpVote[]     @relation("MvpTarget")
 
   @@unique([personId, organizationId])
   @@index([organizationId])
@@ -119,7 +151,7 @@ model MatchSignup {
   id           String     @id @default(cuid())
   matchId      String
   membershipId String
-  team         Int?       // 0 o 1 después del sorteo
+  team         Int? // 0 o 1 después del sorteo
   createdAt    DateTime   @default(now())
   match        Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
   membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)

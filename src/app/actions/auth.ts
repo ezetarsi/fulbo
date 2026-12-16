@@ -4,46 +4,64 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { createSession, destroySession } from "@/lib/session";
-import { firstName, isValidDni, isValidPin, normalizeDni } from "@/lib/format";
+import { firstName, identifierWhere, isValidPin, parseIdentifier } from "@/lib/format";
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = 10;
 
 export type DniCheck =
   | { status: "invalid"; message: string }
-  | { status: "not_invited" }
+  | { status: "register"; kind: "dni" | "phone" }
+  | { status: "blocked"; message: string }
   | { status: "set_pin"; name: string }
   | { status: "enter_pin"; name: string };
 
 export type AuthResult = { ok: false; message: string } | { ok: true };
 
-/** Paso 1 del login: ver si el DNI está invitado y si ya tiene PIN. */
-export async function checkDni(rawDni: string): Promise<DniCheck> {
-  const dni = normalizeDni(rawDni);
-  if (!isValidDni(dni)) return { status: "invalid", message: "Ingresá un DNI válido (solo números)." };
+const INVALID_ID = "Ingresá tu DNI (solo números) o tu celular con característica (ej: 11 5555 6666).";
 
-  const person = await db.person.findUnique({
-    where: { dni },
-    select: { name: true, nickname: true, pinHash: true, _count: { select: { memberships: true } } },
-  });
-  if (!person || person._count.memberships === 0) return { status: "not_invited" };
-
-  const name = person.nickname?.trim() || firstName(person.name);
-  return person.pinHash ? { status: "enter_pin", name } : { status: "set_pin", name };
+/** Una cuenta sin PIN que ya es organizador o ayudante no se puede reclamar solo sabiendo el DNI. */
+function claimBlocked(person: { memberships: { role: string }[] }) {
+  return person.memberships.some((m) => m.role !== "MEMBER");
 }
 
-/** Primer ingreso: el jugador invitado elige su PIN. */
-export async function setPin(rawDni: string, pin: string, confirm: string): Promise<AuthResult> {
-  const dni = normalizeDni(rawDni);
+/** Paso 1 del login: DNI o celular. Si no existe, se ofrece registrarse. */
+export async function checkDni(raw: string): Promise<DniCheck> {
+  const id = parseIdentifier(raw);
+  if (!id) return { status: "invalid", message: INVALID_ID };
+
+  const person = await db.person.findUnique({
+    where: identifierWhere(id) as { dni: string } | { phone: string },
+    select: { name: true, nickname: true, pinHash: true, memberships: { select: { role: true } } },
+  });
+  if (!person) return { status: "register", kind: id.kind };
+
+  const name = person.nickname?.trim() || firstName(person.name);
+  if (person.pinHash) return { status: "enter_pin", name };
+  if (claimBlocked(person)) {
+    return { status: "blocked", message: "Esta cuenta todavía no tiene PIN. Pedile al super admin que te lo habilite." };
+  }
+  return { status: "set_pin", name };
+}
+
+async function findByIdentifier(raw: string) {
+  const id = parseIdentifier(raw);
+  if (!id) return null;
+  return db.person.findUnique({
+    where: identifierWhere(id) as { dni: string } | { phone: string },
+    select: { id: true, pinHash: true, failedAttempts: true, lockedUntil: true, memberships: { select: { role: true } } },
+  });
+}
+
+/** Primer ingreso de alguien que convocaron: elige su PIN. */
+export async function setPin(raw: string, pin: string, confirm: string): Promise<AuthResult> {
   if (!isValidPin(pin)) return { ok: false, message: "El PIN tiene que ser de 4 números." };
   if (pin !== confirm) return { ok: false, message: "Los PIN no coinciden." };
 
-  const person = await db.person.findUnique({
-    where: { dni },
-    select: { id: true, pinHash: true, _count: { select: { memberships: true } } },
-  });
-  if (!person || person._count.memberships === 0) return { ok: false, message: "Tu DNI no está invitado." };
+  const person = await findByIdentifier(raw);
+  if (!person) return { ok: false, message: "No encontramos esa cuenta." };
   if (person.pinHash) return { ok: false, message: "Ya tenés un PIN. Ingresalo para entrar." };
+  if (claimBlocked(person)) return { ok: false, message: "Esta cuenta todavía no tiene PIN. Pedile al super admin que te lo habilite." };
 
   // Evita que dos pedidos simultáneos pisen el PIN: solo se setea si sigue vacío.
   const updated = await db.person.updateMany({
@@ -56,14 +74,34 @@ export async function setPin(rawDni: string, pin: string, confirm: string): Prom
   return { ok: true };
 }
 
-/** Ingreso con DNI + PIN. */
-export async function login(rawDni: string, pin: string): Promise<AuthResult> {
-  const dni = normalizeDni(rawDni);
-  const person = await db.person.findUnique({
-    where: { dni },
-    select: { id: true, pinHash: true, failedAttempts: true, lockedUntil: true },
-  });
-  if (!person?.pinHash) return { ok: false, message: "DNI o PIN incorrectos." };
+/** Registro propio con DNI o celular + PIN. No se admiten duplicados. */
+export async function register(raw: string, rawName: string, pin: string, confirm: string): Promise<AuthResult> {
+  const id = parseIdentifier(raw);
+  if (!id) return { ok: false, message: INVALID_ID };
+  const name = String(rawName ?? "").trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 60) return { ok: false, message: "Poné tu nombre y apellido (2 a 60 caracteres)." };
+  if (!isValidPin(pin)) return { ok: false, message: "El PIN tiene que ser de 4 números." };
+  if (pin !== confirm) return { ok: false, message: "Los PIN no coinciden." };
+
+  try {
+    const person = await db.person.create({
+      data: { ...(id.kind === "dni" ? { dni: id.dni } : { phone: id.phone }), name, pinHash: await bcrypt.hash(pin, 10) },
+      select: { id: true },
+    });
+    await createSession(person.id);
+    return { ok: true };
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2002") {
+      return { ok: false, message: id.kind === "dni" ? "Ese DNI ya tiene cuenta. Volvé e ingresá." : "Ese celular ya tiene cuenta. Volvé e ingresá." };
+    }
+    throw e;
+  }
+}
+
+/** Ingreso con DNI o celular + PIN. */
+export async function login(raw: string, pin: string): Promise<AuthResult> {
+  const person = await findByIdentifier(raw);
+  if (!person?.pinHash) return { ok: false, message: "Datos o PIN incorrectos." };
 
   if (person.lockedUntil && person.lockedUntil > new Date()) {
     const mins = Math.ceil((person.lockedUntil.getTime() - Date.now()) / 60000);
