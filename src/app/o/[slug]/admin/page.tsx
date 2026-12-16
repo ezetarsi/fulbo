@@ -23,7 +23,19 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "desc" }],
       include: {
-        person: { select: { id: true, dni: true, name: true, nickname: true, position: true, photoUrl: true, pinHash: true } },
+        person: {
+          select: {
+            id: true,
+            dni: true,
+            name: true,
+            nickname: true,
+            position: true,
+            photoUrl: true,
+            pinHash: true,
+            isSuperAdmin: true,
+            memberships: { select: { organizationId: true, role: true } },
+          },
+        },
       },
     }),
     db.membership.count({ where: { personId: user.id } }),
@@ -48,6 +60,10 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
     isMe: m.person.id === user.id,
     votesGiven: Math.min(given.get(m.id) ?? 0, members.length),
     votesIgnored: m.votesIgnored,
+    // Mismo criterio que controlsPerson en actions/admin.ts: datos y PIN son globales.
+    canManage:
+      user.isSuperAdmin ||
+      (!m.person.isSuperAdmin && m.person.memberships.every((pm) => pm.organizationId === org.id && pm.role === "MEMBER")),
   }));
 
   return (

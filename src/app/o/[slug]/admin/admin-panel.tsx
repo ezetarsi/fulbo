@@ -16,6 +16,7 @@ type Row = EditablePlayer & {
   isMe: boolean;
   votesGiven: number;
   votesIgnored: boolean;
+  canManage: boolean; // puede editar sus datos y resetear su PIN
 };
 
 export function AdminPanel({
@@ -96,7 +97,7 @@ export function AdminPanel({
             >
               <button
                 type="button"
-                onClick={() => setEditing(r)}
+                onClick={() => (r.canManage || r.isMe) && setEditing(r)}
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 aria-label={`Editar a ${r.name}`}
               >
@@ -118,12 +119,14 @@ export function AdminPanel({
                 {r.votesIgnored && <span className="text-[11px] font-semibold text-red-300">🚫 Sus votos no cuentan</span>}
               </div>
               <div className="flex flex-wrap gap-1.5 text-xs">
-                <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>
+                {(r.canManage || r.isMe) && <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>}
                 {!r.isMe && (
                   <>
-                    <ActionButton disabled={pending} onClick={() => run(toggleIgnoreVotes, r.id)}>
-                      {r.votesIgnored ? "Volver a contar sus votos" : "Anular sus votos"}
-                    </ActionButton>
+                    {(isMainOrganizer || r.role !== "ORGANIZER") && (
+                      <ActionButton disabled={pending} onClick={() => run(toggleIgnoreVotes, r.id)}>
+                        {r.votesIgnored ? "Volver a contar sus votos" : "Anular sus votos"}
+                      </ActionButton>
+                    )}
                     {isMainOrganizer && r.role !== "ORGANIZER" && (
                       <ActionButton
                         disabled={pending}
@@ -132,7 +135,7 @@ export function AdminPanel({
                         {r.role === "ASSISTANT" ? "Sacar de ayudante" : "Hacer ayudante"}
                       </ActionButton>
                     )}
-                    {r.hasPin && (
+                    {r.hasPin && r.canManage && isMainOrganizer && (
                       <ActionButton disabled={pending} onClick={() => run(resetPin, r.id)}>
                         Resetear PIN
                       </ActionButton>

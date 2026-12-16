@@ -24,13 +24,12 @@ export async function checkDni(rawDni: string): Promise<DniCheck> {
 
   const person = await db.person.findUnique({
     where: { dni },
-    select: { name: true, pinHash: true, _count: { select: { memberships: true } } },
+    select: { name: true, nickname: true, pinHash: true, _count: { select: { memberships: true } } },
   });
   if (!person || person._count.memberships === 0) return { status: "not_invited" };
 
-  return person.pinHash
-    ? { status: "enter_pin", name: firstName(person.name) }
-    : { status: "set_pin", name: firstName(person.name) };
+  const name = person.nickname?.trim() || firstName(person.name);
+  return person.pinHash ? { status: "enter_pin", name } : { status: "set_pin", name };
 }
 
 /** Primer ingreso: el jugador invitado elige su PIN. */
