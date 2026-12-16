@@ -25,6 +25,8 @@ model Person {
   dni            String       @unique
   name           String
   nickname       String?
+  email          String?      @unique
+  phone          String?      @unique
   photoUrl       String?
   position       Position?
   pinHash        String?
@@ -43,7 +45,7 @@ model Organization {
   name        String
   tagline     String?
   accentColor String       @default("#22c55e")
-  defenseStat Boolean      @default(false)
+  defenseStat Boolean      @default(true)
   createdAt   DateTime     @default(now())
   memberships Membership[]
   matches     Match[]

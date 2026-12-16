@@ -317,7 +317,6 @@ function PlayerChip({ p, onRemove, accent }: { p: RoomPlayer; onRemove?: () => v
         </p>
         <p className="truncate text-xs text-white/50">
           {p.nickname && p.nickname !== p.name ? p.name : ""}
-          {p.position ? `${p.nickname && p.nickname !== p.name ? " · " : ""}${p.position}` : ""}
         </p>
       </div>
       <span

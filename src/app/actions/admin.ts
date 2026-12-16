@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireOrganizer } from "@/lib/auth";
 import { isValidDni, normalizeDni } from "@/lib/format";
-import { parsePosition } from "@/lib/positions";
 import { deletePlayerPhoto, savePlayerPhoto } from "@/lib/photos";
 
 export type AdminResult = { ok: boolean; message: string };
@@ -12,10 +11,9 @@ export type AdminResult = { ok: boolean; message: string };
 function readProfile(form: FormData) {
   const name = String(form.get("name") ?? "").trim().replace(/\s+/g, " ");
   const nickname = String(form.get("nickname") ?? "").trim().replace(/\s+/g, " ") || null;
-  const position = parsePosition(form.get("position"));
   const photo = form.get("photo");
   const removePhoto = form.get("removePhoto") === "1";
-  return { name, nickname, position, photo: photo instanceof File && photo.size > 0 ? photo : null, removePhoto };
+  return { name, nickname, photo: photo instanceof File && photo.size > 0 ? photo : null, removePhoto };
 }
 
 function validateProfile(p: ReturnType<typeof readProfile>): string | null {
@@ -54,7 +52,7 @@ export async function addMember(slug: string, form: FormData): Promise<AdminResu
   const person =
     existing ??
     (await db.person.create({
-      data: { dni, name: profile.name, nickname: profile.nickname, position: profile.position },
+      data: { dni, name: profile.name, nickname: profile.nickname },
     }));
 
   try {
@@ -94,7 +92,6 @@ export async function updatePlayer(slug: string, membershipId: string, form: For
     data: {
       name: profile.name,
       nickname: profile.nickname,
-      position: profile.position,
       ...(photoUrl !== undefined ? { photoUrl } : {}),
     },
   });

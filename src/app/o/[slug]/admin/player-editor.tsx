@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { PlayerCard } from "@/components/player-card";
-import { POSITIONS } from "@/lib/positions";
 import { resizeImage } from "@/lib/resize-image";
 import type { AdminResult } from "@/app/actions/admin";
 
@@ -31,7 +30,6 @@ export function PlayerEditor({
   const isNew = !player;
   const [name, setName] = useState(player?.name ?? "");
   const [nickname, setNickname] = useState(player?.nickname ?? "");
-  const [position, setPosition] = useState(player?.position ?? "");
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(player?.photoUrl ?? null);
   const [removePhoto, setRemovePhoto] = useState(false);
@@ -129,7 +127,7 @@ export function PlayerEditor({
               onChange={(e) => setName(e.target.value)}
               className={input}
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div>
               <input
                 name="nickname"
                 placeholder="Apodo (opcional)"
@@ -139,14 +137,6 @@ export function PlayerEditor({
                 onChange={(e) => setNickname(e.target.value)}
                 className={input}
               />
-              <select name="position" aria-label="Posición" value={position} onChange={(e) => setPosition(e.target.value)} className={input}>
-                <option value="">Posición</option>
-                {POSITIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div
@@ -215,7 +205,6 @@ export function PlayerEditor({
               name={name || "Jugador"}
               nickname={nickname}
               photoUrl={preview}
-              position={position || null}
               stats={null}
               flippable={false}
               animateIn={false}
