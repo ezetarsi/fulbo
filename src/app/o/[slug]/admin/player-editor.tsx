@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { PlayerCard } from "@/components/player-card";
 import { resizeImage } from "@/lib/resize-image";
+import { PhotoCropper } from "@/components/photo-cropper";
 import type { AdminResult } from "@/app/actions/admin";
 
 export type EditablePlayer = {
@@ -37,6 +38,9 @@ export function PlayerEditor({
   const [removePhoto, setRemovePhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [source, setSource] = useState<string | null>(player?.photoUrl ?? null); // foto completa, para volver a encuadrar
+  const [committedSource, setCommittedSource] = useState<string | null>(player?.photoUrl ?? null);
+  const [cropping, setCropping] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -57,10 +61,18 @@ export function PlayerEditor({
     setError(null);
     setProcessing(true);
     try {
-      const small = await resizeImage(file);
-      setPhoto(small);
-      setPreview(URL.createObjectURL(small));
+      const big = await resizeImage(file, 1600);
       setRemovePhoto(false);
+      if (big === file) {
+        // El navegador no la puede abrir (ej. HEIC): se sube tal cual y la recorta el servidor.
+        setPhoto(file);
+        setPreview(null);
+        setSource(null);
+        setCommittedSource(null);
+        return;
+      }
+      setSource(URL.createObjectURL(big));
+      setCropping(true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -104,7 +116,11 @@ export function PlayerEditor({
           <h2 className="font-[family-name:var(--font-display)] text-4xl tracking-wide">
             {isNew ? "Convocar jugador" : "Editar jugador"}
           </h2>
-          <button onClick={onClose} className="rounded-full px-3 py-1 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Cerrar">
+          <button
+            onClick={onClose}
+            className="rounded-full px-3 py-1 text-white/60 hover:bg-white/10 hover:text-white"
+            aria-label="Cerrar"
+          >
             ✕
           </button>
         </div>
@@ -126,7 +142,8 @@ export function PlayerEditor({
                   {canAssign && <option value="ASSISTANT">Ayudante</option>}
                 </select>
                 <p className="col-span-2 -mt-1 text-xs text-white/50">
-                  Si ya tiene cuenta, le llega la invitación. Si no, completá el nombre y queda registrado con la invitación pendiente.
+                  Si ya tiene cuenta, le llega la invitación. Si no, completá el nombre y queda registrado con la invitación
+                  pendiente.
                 </p>
               </div>
             )}
@@ -159,40 +176,78 @@ export function PlayerEditor({
               }}
               className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-white/15 p-5 text-center text-sm text-white/60 transition hover:border-neon/60"
             >
-              <span className="text-3xl" aria-hidden>
-                📸
-              </span>
-              <span>Arrastrá una foto o</span>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  className="rounded-full bg-white/10 px-4 py-1.5 font-semibold text-white transition hover:bg-white/20"
-                >
-                  {processing ? "Procesando…" : preview ? "Cambiar foto" : "Elegir foto"}
-                </button>
-                {preview && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPhoto(null);
-                      setPreview(null);
-                      setRemovePhoto(!isNew);
-                    }}
-                    className="rounded-full bg-red-500/15 px-4 py-1.5 font-semibold text-red-200 transition hover:bg-red-500/30"
-                  >
-                    Quitar
-                  </button>
-                )}
-              </div>
-              <span className="text-xs text-white/40">Se recorta cuadrada, centrada en la cara.</span>
+              {cropping && source ? (
+                <PhotoCropper
+                  key={source}
+                  src={source}
+                  onCancel={() => {
+                    setSource(committedSource);
+                    setCropping(false);
+                  }}
+                  onDone={(f, url) => {
+                    setCommittedSource(source);
+                    setPhoto(f);
+                    setPreview(url);
+                    setRemovePhoto(false);
+                    setCropping(false);
+                  }}
+                />
+              ) : (
+                <>
+                  <span className="text-3xl" aria-hidden>
+                    📸
+                  </span>
+                  <span>Arrastrá una foto o</span>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="rounded-full bg-white/10 px-4 py-1.5 font-semibold text-white transition hover:bg-white/20"
+                    >
+                      {processing ? "Procesando…" : preview ? "Cambiar foto" : "Elegir foto"}
+                    </button>
+                    {source && preview && (
+                      <button
+                        type="button"
+                        onClick={() => setCropping(true)}
+                        className="rounded-full bg-white/10 px-4 py-1.5 font-semibold text-white transition hover:bg-white/20"
+                      >
+                        ✥ Encuadrar
+                      </button>
+                    )}
+                    {preview && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhoto(null);
+                          setSource(null);
+                          setCommittedSource(null);
+                          setPreview(null);
+                          setRemovePhoto(!isNew);
+                        }}
+                        className="rounded-full bg-red-500/15 px-4 py-1.5 font-semibold text-red-200 transition hover:bg-red-500/30"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-xs text-white/40">
+                    {photo && !preview
+                      ? "Foto lista para subir (este formato no se puede encuadrar acá)."
+                      : "Después de elegirla podés moverla y hacer zoom."}
+                  </span>
+                </>
+              )}
               <input
                 ref={fileRef}
                 name="photoPicker"
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => pickPhoto(e.target.files?.[0])}
+                onChange={(e) => {
+                  pickPhoto(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
               />
             </div>
 
@@ -204,7 +259,7 @@ export function PlayerEditor({
 
             <motion.button
               whileTap={{ scale: 0.97 }}
-              disabled={pending || processing}
+              disabled={pending || processing || cropping}
               className="mt-1 rounded-2xl bg-neon px-5 py-3.5 font-bold text-pitch-950 shadow-[0_10px_30px_-10px_rgba(57,255,136,0.8)] transition disabled:opacity-50"
             >
               {pending ? "Guardando…" : isNew ? "Convocar" : "Guardar cambios"}
