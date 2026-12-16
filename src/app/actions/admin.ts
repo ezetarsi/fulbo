@@ -273,7 +273,11 @@ export async function setVoteAlerts(slug: string, enabled: boolean): Promise<Adm
 
 /** Revisa un voto extremo: anularlo (deja de contar) o dejar que cuente. */
 export async function reviewVote(slug: string, voteId: string, annul: boolean): Promise<AdminResult> {
-  const { org } = await requireOrganizer(slug);
+  const { org, isMainOrganizer } = await requireOrganizer(slug);
+  if (annul && !isMainOrganizer) {
+    const vote = await db.vote.findFirst({ where: { id: voteId, voter: { organizationId: org.id } }, select: { voter: { select: { role: true } } } });
+    if (vote?.voter.role === "ORGANIZER") return { ok: false, message: "Un ayudante no puede anular los votos del organizador." };
+  }
   const res = await db.vote.updateMany({
     where: { id: voteId, voter: { organizationId: org.id } },
     data: { alertReviewed: true, ...(annul ? { ignored: true } : {}) },
