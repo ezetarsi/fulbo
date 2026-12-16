@@ -104,3 +104,12 @@ body:has([data-login]) .match-bg {
   opacity: 0.6;
   filter: none;
 }
+
+@keyframes bell {
+  0%, 60%, 100% { transform: rotate(0); }
+  10% { transform: rotate(18deg); }
+  20% { transform: rotate(-16deg); }
+  30% { transform: rotate(10deg); }
+  40% { transform: rotate(-8deg); }
+  50% { transform: rotate(4deg); }
+}

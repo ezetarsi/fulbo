@@ -3,11 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import { callAction } from "@/lib/call-action";
 import { AnimatePresence, motion } from "motion/react";
-import { addMember, cancelInvitation, removeMember, resetPin, setRole, toggleIgnoreVotes, updatePlayer, type AdminResult } from "@/app/actions/admin";
+import { addMember, cancelInvitation, removeMember, resetPin, reviewVote, setRole, setVoteAlerts, toggleIgnoreVotes, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
 import { PlayerEditor, type EditablePlayer } from "./player-editor";
 
 const ROLE_LABEL = { ORGANIZER: "Organizador", ASSISTANT: "Ayudante", MEMBER: "Jugador" } as const;
+
+type VoteAlert = { id: string; voter: string; target: string; value: number; when: string };
 
 type Invite = {
   id: string;
@@ -37,7 +39,11 @@ export function AdminPanel({
   rows,
   invites,
   isMainOrganizer,
+  voteAlerts,
+  alerts,
 }: {
+  voteAlerts: boolean;
+  alerts: VoteAlert[];
   slug: string;
   orgName: string;
   rows: Row[];
@@ -51,7 +57,7 @@ export function AdminPanel({
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
+    const t = setTimeout(() => setToast(null), toast.message.includes("PIN temporal") ? 20000 : 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -97,6 +103,14 @@ export function AdminPanel({
       </div>
 
       <VotingSummary rows={rows} />
+
+      <VoteAlerts
+        enabled={voteAlerts}
+        alerts={alerts}
+        pending={pending}
+        onToggle={() => startTransition(async () => setToast(await callAction(() => setVoteAlerts(slug, !voteAlerts))))}
+        onReview={(id, annul) => startTransition(async () => setToast(await callAction(() => reviewVote(slug, id, annul))))}
+      />
 
       {invites.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -338,5 +352,89 @@ function VoteProgress({ given, total }: { given: number; total: number }) {
         />
       </div>
     </div>
+  );
+}
+
+function VoteAlerts({
+  enabled,
+  alerts,
+  pending,
+  onToggle,
+  onReview,
+}: {
+  enabled: boolean;
+  alerts: VoteAlert[];
+  pending: boolean;
+  onToggle: () => void;
+  onReview: (id: string, annul: boolean) => void;
+}) {
+  return (
+    <motion.section id="alertas" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass scroll-mt-24 rounded-3xl p-5">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold tracking-widest text-white/50">VOTOS SOSPECHOSOS</p>
+          <p className="text-sm text-white/70">Avisarme cuando alguien vota todo 1 o todo 10. Cuentan hasta que los anules.</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Avisos de votos sospechosos"
+          disabled={pending}
+          onClick={onToggle}
+          className={`relative h-8 w-14 shrink-0 rounded-full transition ${enabled ? "bg-neon" : "bg-white/15"}`}
+        >
+          <motion.span
+            layout
+            transition={{ type: "spring", stiffness: 500, damping: 30 }}
+            className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow ${enabled ? "right-1" : "left-1"}`}
+          />
+        </button>
+      </div>
+      <AnimatePresence initial={false}>
+        {enabled && alerts.length > 0 && (
+          <motion.ul
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mt-4 flex flex-col gap-2"
+          >
+            <AnimatePresence initial={false}>
+              {alerts.map((a) => (
+                <motion.li
+                  key={a.id}
+                  layout
+                  exit={{ opacity: 0, x: 40, height: 0 }}
+                  className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-500/10 px-4 py-3"
+                >
+                  <motion.span
+                    className="text-2xl"
+                    animate={{ scale: [1, 1.2, 1] }}
+                    transition={{ repeat: Infinity, duration: 1.6 }}
+                    aria-hidden
+                  >
+                    🚨
+                  </motion.span>
+                  <p className="min-w-0 flex-1 basis-[calc(100%-3rem)] text-sm sm:basis-0">
+                    <strong>{a.voter}</strong> le puso <strong className={a.value === 1 ? "text-red-300" : "text-amber-200"}>todo {a.value}</strong> a{" "}
+                    <strong>{a.target}</strong>
+                    <span className="text-white/40"> · {a.when}</span>
+                  </p>
+                  <div className="ml-auto flex gap-1.5 text-xs">
+                    <ActionButton danger disabled={pending} onClick={() => onReview(a.id, true)}>
+                      Anular
+                    </ActionButton>
+                    <ActionButton disabled={pending} onClick={() => onReview(a.id, false)}>
+                      Que cuente
+                    </ActionButton>
+                  </div>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </motion.ul>
+        )}
+      </AnimatePresence>
+      {enabled && alerts.length === 0 && <p className="mt-3 text-sm text-neon">✓ No hay votos sospechosos sin revisar.</p>}
+    </motion.section>
   );
 }

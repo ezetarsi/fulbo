@@ -19,7 +19,8 @@ export default function AdminPage({ params }: PageProps<"/o/[slug]/admin">) {
 async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["params"] }) {
   const { slug } = await params;
   const { user, org, isMainOrganizer } = await requireOrganizer(slug);
-  const [members, myOrgCount, votesByVoter, invitations] = await Promise.all([
+  const extremeWhere = (v: number) => ({ tiro: v, pase: v, gambeta: v, ritmo: v, OR: [{ defensa: v }, { defensa: null }] });
+  const [members, myOrgCount, votesByVoter, invitations, extremeVotes] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
       orderBy: [{ role: "asc" }, { createdAt: "desc" }],
@@ -55,7 +56,30 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
         person: { select: { name: true, nickname: true, photoUrl: true, dni: true, phone: true, pinHash: true, createdByOrgId: true } },
       },
     }),
+    // Votos todo 1 o todo 10 sin revisar (cuentan hasta que se anulen).
+    db.vote.findMany({
+      where: {
+        voter: { organizationId: org.id, votesIgnored: false },
+        alertReviewed: false,
+        ignored: false,
+        OR: [extremeWhere(1), extremeWhere(10)],
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+      include: {
+        voter: { select: { person: { select: { name: true, nickname: true } } } },
+        target: { select: { person: { select: { name: true, nickname: true } } } },
+      },
+    }),
   ]);
+  const nameOf = (p: { name: string; nickname: string | null }) => p.nickname?.trim() || p.name;
+  const alerts = extremeVotes.map((v) => ({
+    id: v.id,
+    voter: nameOf(v.voter.person),
+    target: nameOf(v.target.person),
+    value: v.tiro,
+    when: v.updatedAt.toLocaleDateString("es-AR", { day: "numeric", month: "short" }),
+  }));
   // Hasta que acepte, de alguien que ya tenía cuenta solo se ve el final del DNI o celular (no su nombre ni su foto).
   const invites = invitations.map((i) => {
     const own = i.person.createdByOrgId === org.id;
@@ -105,7 +129,7 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
           Convocá jugadores a <strong style={{ color: org.accentColor }}>{org.name}</strong> con su DNI o celular. Les llega
           una invitación y, cuando la aceptan, aparecen en el plantel.
         </p>
-        <AdminPanel slug={org.slug} orgName={org.name} rows={rows} invites={invites} isMainOrganizer={isMainOrganizer} />
+        <AdminPanel slug={org.slug} orgName={org.name} rows={rows} invites={invites} isMainOrganizer={isMainOrganizer} voteAlerts={org.voteAlerts} alerts={alerts} />
       </main>
     </>
   );

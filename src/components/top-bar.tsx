@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { InviteAlert } from "./invite-alert";
+import { Bell } from "./bell";
 import { logout } from "@/app/actions/auth";
 import { Avatar } from "./avatar";
 import { Logo } from "./logo";
@@ -39,6 +40,9 @@ export function TopBar({
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <Suspense fallback={null}>
           <InviteAlert />
+        </Suspense>
+        <Suspense fallback={null}>
+          <Bell />
         </Suspense>
         {org && (
           <Link

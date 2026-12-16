@@ -29,27 +29,28 @@ enum InvitationStatus {
 }
 
 model Person {
-  id              String       @id @default(cuid())
+  id              String         @id @default(cuid())
   // DNI o celular: con uno alcanza para registrarse (el que se registra por celular puede no cargar DNI).
-  dni             String?      @unique
+  dni             String?        @unique
   name            String
   nickname        String?
-  email           String?      @unique
-  phone           String?      @unique
+  email           String?        @unique
+  phone           String?        @unique
   photoUrl        String?
   position        Position?
   pinHash         String?
-  failedAttempts  Int          @default(0)
+  failedAttempts  Int            @default(0)
   lockedUntil     DateTime?
-  isSuperAdmin    Boolean      @default(false)
+  isSuperAdmin    Boolean        @default(false)
   // Organización que dio de alta la cuenta (al convocar a alguien no registrado). Solo esa puede resetearle el PIN.
   // null = se registró solo, o cuenta vieja: solo el super admin.
   createdByOrgId  String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
   memberships     Membership[]
-  invitations     Invitation[] @relation("Invitee")
-  invitationsSent Invitation[] @relation("Inviter")
+  invitations     Invitation[]   @relation("Invitee")
+  invitationsSent Invitation[]   @relation("Inviter")
+  notifications   Notification[]
 }
 
 // Convocatoria a una organización. La membresía recién existe cuando la persona acepta.
@@ -71,16 +72,19 @@ model Invitation {
 }
 
 model Organization {
-  id          String       @id @default(cuid())
-  slug        String       @unique
-  name        String
-  tagline     String?
-  accentColor String       @default("#22c55e")
-  defenseStat Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  memberships Membership[]
-  matches     Match[]
-  invitations Invitation[]
+  id            String         @id @default(cuid())
+  slug          String         @unique
+  name          String
+  tagline       String?
+  accentColor   String         @default("#22c55e")
+  defenseStat   Boolean        @default(true)
+  // Avisar a organizadores y ayudantes de votos todo 1 o todo 10.
+  voteAlerts    Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  memberships   Membership[]
+  matches       Match[]
+  invitations   Invitation[]
+  notifications Notification[]
 }
 
 model Membership {
@@ -106,20 +110,22 @@ model Membership {
 
 // Se usa a partir del paso 3 (votación). Un voto por votante y jugador dentro de una organización.
 model Vote {
-  id        String     @id @default(cuid())
-  voterId   String
-  targetId  String
-  tiro      Int
-  pase      Int
-  gambeta   Int
-  ritmo     Int
-  defensa   Int?
+  id            String     @id @default(cuid())
+  voterId       String
+  targetId      String
+  tiro          Int
+  pase          Int
+  gambeta       Int
+  ritmo         Int
+  defensa       Int?
   // Voto anulado por el organizador: queda guardado pero no cuenta en los promedios.
-  ignored   Boolean    @default(false)
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  voter     Membership @relation("VotesGiven", fields: [voterId], references: [id], onDelete: Cascade)
-  target    Membership @relation("VotesReceived", fields: [targetId], references: [id], onDelete: Cascade)
+  ignored       Boolean    @default(false)
+  // Voto todo 1 o todo 10 que el organizador ya revisó (lo anuló o decidió que cuente).
+  alertReviewed Boolean    @default(false)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  voter         Membership @relation("VotesGiven", fields: [voterId], references: [id], onDelete: Cascade)
+  target        Membership @relation("VotesReceived", fields: [targetId], references: [id], onDelete: Cascade)
 
   @@unique([voterId, targetId])
   @@index([targetId])
@@ -171,4 +177,27 @@ model MvpVote {
 
   @@unique([matchId, voterId])
   @@index([targetId])
+}
+
+enum NotificationKind {
+  MATCH_NEW
+  INVITATION
+  VOTE_ALERT
+}
+
+// Notificaciones de la campanita.
+model Notification {
+  id             String           @id @default(cuid())
+  personId       String
+  organizationId String?
+  kind           NotificationKind
+  title          String
+  body           String
+  url            String
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
+  person         Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+  organization   Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([personId, readAt])
 }

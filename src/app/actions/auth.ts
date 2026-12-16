@@ -2,6 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { createSession, destroySession } from "@/lib/session";
 import { firstName, identifierWhere, isValidPin, parseIdentifier } from "@/lib/format";
@@ -74,6 +75,23 @@ export async function setPin(raw: string, pin: string, confirm: string): Promise
   return { ok: true };
 }
 
+// Límite simple en memoria (un solo proceso): hasta 5 cuentas nuevas por IP por hora.
+const REGISTER_LIMIT = 5;
+const registrations = new Map<string, number[]>();
+
+async function registerAllowed() {
+  const h = await headers();
+  // La última IP de x-forwarded-for la agrega nginx; las anteriores las puede inventar el cliente.
+  const ip = h.get("x-real-ip") || (h.get("x-forwarded-for") ?? "").split(",").pop()?.trim() || "local";
+  const now = Date.now();
+  const recent = (registrations.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
+  if (recent.length >= REGISTER_LIMIT) return false;
+  recent.push(now);
+  registrations.set(ip, recent);
+  if (registrations.size > 5000) registrations.clear();
+  return true;
+}
+
 /** Registro propio con DNI o celular + PIN. No se admiten duplicados. */
 export async function register(raw: string, rawName: string, pin: string, confirm: string): Promise<AuthResult> {
   const id = parseIdentifier(raw);
@@ -82,6 +100,7 @@ export async function register(raw: string, rawName: string, pin: string, confir
   if (name.length < 2 || name.length > 60) return { ok: false, message: "Poné tu nombre y apellido (2 a 60 caracteres)." };
   if (!isValidPin(pin)) return { ok: false, message: "El PIN tiene que ser de 4 números." };
   if (pin !== confirm) return { ok: false, message: "Los PIN no coinciden." };
+  if (!(await registerAllowed())) return { ok: false, message: "Se crearon muchas cuentas desde esta conexión. Probá más tarde." };
 
   try {
     const person = await db.person.create({
