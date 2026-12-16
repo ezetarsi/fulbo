@@ -19,11 +19,15 @@ async function main() {
     return;
   }
   const name = process.env.ADMIN_NAME || "Organizador";
-  const admin = await db.person.upsert({
-    where: { dni },
-    update: { isSuperAdmin: true },
-    create: { dni, name, isSuperAdmin: true },
-  });
+  // Si ya hay un super admin (aunque haya cambiado su DNI desde el perfil), se usa ese: nunca se crea otro.
+  const existing = await db.person.findFirst({ where: { isSuperAdmin: true }, orderBy: { createdAt: "asc" } });
+  const admin =
+    existing ??
+    (await db.person.upsert({
+      where: { dni },
+      update: { isSuperAdmin: true },
+      create: { dni, name, isSuperAdmin: true },
+    }));
   const orgs = await db.organization.findMany({ where: { slug: { in: ORGS.map((o) => o.slug) } } });
   for (const org of orgs) {
     await db.membership.upsert({

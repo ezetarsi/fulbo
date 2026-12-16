@@ -17,7 +17,7 @@ export default function AdminPage({ params }: PageProps<"/o/[slug]/admin">) {
 
 async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["params"] }) {
   const { slug } = await params;
-  const { user, org } = await requireOrganizer(slug);
+  const { user, org, isMainOrganizer } = await requireOrganizer(slug);
   const [members, myOrgCount, votesByVoter] = await Promise.all([
     db.membership.findMany({
       where: { organizationId: org.id },
@@ -60,9 +60,9 @@ async function AdminContent({ params }: { params: PageProps<"/o/[slug]/admin">["
         <h1 className="mt-2 font-[family-name:var(--font-display)] text-5xl tracking-wide">Panel del organizador</h1>
         <p className="mb-8 text-white/60">
           Convocá jugadores a <strong style={{ color: org.accentColor }}>{org.name}</strong> con su DNI. Entran con el DNI y la
-          primera vez eligen su PIN. Tocá un jugador para editar su foto, apodo y posición.
+          primera vez eligen su PIN. Tocá un jugador para editar su foto y apodo.
         </p>
-        <AdminPanel slug={org.slug} orgName={org.name} rows={rows} />
+        <AdminPanel slug={org.slug} orgName={org.name} rows={rows} isMainOrganizer={isMainOrganizer} />
       </main>
     </>
   );

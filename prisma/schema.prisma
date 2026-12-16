@@ -17,6 +17,7 @@ enum Position {
 
 enum Role {
   ORGANIZER
+  ASSISTANT
   MEMBER
 }
 

@@ -20,10 +20,12 @@ const input =
 /** Modal para convocar o editar un jugador, con vista previa de la carta en vivo. */
 export function PlayerEditor({
   player,
+  canAssign,
   onClose,
   onSubmit,
 }: {
   player: EditablePlayer | null; // null = convocar nuevo
+  canAssign: boolean; // puede convocar como ayudante (solo el organizador)
   onClose: () => void;
   onSubmit: (form: FormData) => Promise<AdminResult>;
 }) {
@@ -114,7 +116,7 @@ export function PlayerEditor({
                 <input name="dni" inputMode="numeric" required placeholder="DNI" aria-label="DNI" className={input} />
                 <select name="role" aria-label="Rol" defaultValue="MEMBER" className={input}>
                   <option value="MEMBER">Jugador</option>
-                  <option value="ORGANIZER">Organizador</option>
+                  {canAssign && <option value="ASSISTANT">Ayudante</option>}
                 </select>
               </div>
             )}

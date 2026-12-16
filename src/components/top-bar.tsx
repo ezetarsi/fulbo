@@ -23,19 +23,14 @@ export function TopBar({
         {org && (
           <>
             <span className="hidden text-white/20 sm:inline">/</span>
-            {canSwitch ? (
-              <Link
-                href="/?elegir=1"
-                className="truncate rounded-full px-1.5 py-1 text-sm font-semibold sm:px-3 transition hover:bg-white/10"
-                style={{ color: org.accentColor }}
-              >
-                {org.name} ⇄
-              </Link>
-            ) : (
-              <span className="truncate text-sm font-semibold" style={{ color: org.accentColor }}>
-                {org.name}
-              </span>
-            )}
+            {/* Siempre se puede ir al selector: ahí están las otras orgas y "Crear organización". */}
+            <Link
+              href="/?elegir=1"
+              className="truncate rounded-full px-1.5 py-1 text-sm font-semibold sm:px-3 transition hover:bg-white/10"
+              style={{ color: org.accentColor }}
+            >
+              {org.name} {canSwitch ? "⇄" : "▾"}
+            </Link>
           </>
         )}
       </div>

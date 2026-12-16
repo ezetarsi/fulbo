@@ -37,8 +37,11 @@ export async function requireMembership(slug: string) {
     where: { personId_organizationId: { personId: user.id, organizationId: org.id } },
   });
   if (!membership && !user.isSuperAdmin) notFound();
-  const isOrganizer = user.isSuperAdmin || membership?.role === "ORGANIZER";
-  return { user, org, membership, isOrganizer };
+  // isOrganizer = puede gestionar el plantel (organizador, ayudante o super admin).
+  const isOrganizer = user.isSuperAdmin || membership?.role === "ORGANIZER" || membership?.role === "ASSISTANT";
+  // Solo organizadores (y el super admin) designan ayudantes y pueden sacar a un organizador.
+  const isMainOrganizer = user.isSuperAdmin || membership?.role === "ORGANIZER";
+  return { user, org, membership, isOrganizer, isMainOrganizer };
 }
 
 /** Valida que el usuario sea organizador de la organización. */
