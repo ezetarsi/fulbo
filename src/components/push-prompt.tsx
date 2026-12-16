@@ -87,15 +87,15 @@ export function PushPrompt() {
     <AnimatePresence>
       {show && (
         <motion.div
-          initial={{ y: 120, opacity: 0 }}
+          initial={{ y: -140, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 120, opacity: 0 }}
+          exit={{ y: -140, opacity: 0 }}
           transition={{ type: "spring", stiffness: 260, damping: 24 }}
-          className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md"
+          className="fixed inset-x-3 top-20 z-[60] mx-auto max-w-md"
           role="dialog"
           aria-label="Activar notificaciones"
         >
-          <div className="glass flex items-center gap-3 rounded-2xl p-4 shadow-2xl">
+          <div className="flex items-center gap-3 rounded-2xl border border-neon/50 bg-pitch-900 p-4 shadow-[0_10px_40px_rgba(0,0,0,0.7),0_0_24px_rgba(57,255,136,0.25)]">
             <motion.span
               className="text-3xl"
               animate={{ rotate: [0, -15, 15, -10, 10, 0] }}
