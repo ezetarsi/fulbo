@@ -3,7 +3,7 @@
 // La huella es la del certificado con que se firma el APK (ver android/README.md).
 const PACKAGE = "ar.com.ezetarsi.fulbo";
 const FINGERPRINTS = [
-  "FB:46:D4:1C:91:9E:A9:82:14:F4:14:ED:87:C0:3A:BD:17:14:45:FB:10:E1:2E:BE:07:22:93:95:31:83:2F:3E",
+  "47:99:E4:81:C4:F6:35:4F:D3:3B:7C:DE:5A:27:48:DC:94:2C:AA:C6:F9:62:B7:93:52:C6:EE:36:6F:A3:5B:CD",
   // Si se publica en Google Play con firma de Play, agregar acá la huella de "App signing key".
   ...(process.env.ANDROID_EXTRA_SHA256 ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 ];
