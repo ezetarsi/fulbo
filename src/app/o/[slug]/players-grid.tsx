@@ -15,7 +15,7 @@ type Player = {
   photoUrl: string | null;
   position: string | null;
   isMe: boolean;
-  isOrganizer: boolean;
+  role: "ORGANIZER" | "ASSISTANT" | "MEMBER";
   since: string;
   stats: { tiro: number; pase: number; gambeta: number; ritmo: number; defensa?: number | null } | null;
   votes: number;
@@ -151,9 +151,9 @@ export function PlayersGrid({ players, slug, withDefense = false }: { players: P
           mvps={p.mvps}
           streak={p.record?.streak}
           withDefense={withDefense}
-          badge={p.canVote && !p.iVoted ? "VOTAR" : p.isMe ? "VOS" : p.isOrganizer ? "ORG" : undefined}
+          badge={p.canVote && !p.iVoted ? "VOTAR" : p.isMe ? "VOS" : p.role === "ORGANIZER" ? "ORG" : p.role === "ASSISTANT" ? "AYU" : undefined}
           details={[
-            { label: "Rol", value: p.isOrganizer ? "Organizador" : "Jugador" },
+            { label: "Rol", value: p.role === "ORGANIZER" ? "Organizador" : p.role === "ASSISTANT" ? "Ayudante" : "Jugador" },
             { label: "Desde", value: p.since },
             { label: "Votos", value: p.votes === 0 ? "sin votos" : String(p.votes) },
             { label: "MVP", value: p.mvps === 0 ? "todavía no" : `⭐ ${p.mvps} ${p.mvps === 1 ? "vez" : "veces"}` },

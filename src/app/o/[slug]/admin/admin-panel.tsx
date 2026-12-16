@@ -3,20 +3,33 @@
 import { useEffect, useState, useTransition } from "react";
 import { callAction } from "@/lib/call-action";
 import { AnimatePresence, motion } from "motion/react";
-import { addMember, removeMember, resetPin, toggleIgnoreVotes, toggleRole, updatePlayer, type AdminResult } from "@/app/actions/admin";
+import { addMember, removeMember, resetPin, setRole, toggleIgnoreVotes, updatePlayer, type AdminResult } from "@/app/actions/admin";
 import { Avatar } from "@/components/avatar";
 import { PlayerEditor, type EditablePlayer } from "./player-editor";
 
+const ROLE_LABEL = { ORGANIZER: "Organizador", ASSISTANT: "Ayudante", MEMBER: "Jugador" } as const;
+
 type Row = EditablePlayer & {
   dniTail: string;
-  role: "ORGANIZER" | "MEMBER";
+  role: "ORGANIZER" | "ASSISTANT" | "MEMBER";
   hasPin: boolean;
   isMe: boolean;
   votesGiven: number;
   votesIgnored: boolean;
+  canManage: boolean; // puede editar sus datos y resetear su PIN
 };
 
-export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: string; rows: Row[] }) {
+export function AdminPanel({
+  slug,
+  orgName,
+  rows,
+  isMainOrganizer,
+}: {
+  slug: string;
+  orgName: string;
+  rows: Row[];
+  isMainOrganizer: boolean; // organizador (o super admin): puede designar ayudantes y sacar a cualquiera
+}) {
   const [toast, setToast] = useState<AdminResult | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -84,7 +97,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
             >
               <button
                 type="button"
-                onClick={() => setEditing(r)}
+                onClick={() => (r.canManage || r.isMe) && setEditing(r)}
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 aria-label={`Editar a ${r.name}`}
               >
@@ -96,8 +109,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
                     {r.isMe && <span className="text-xs text-neon">(vos)</span>}
                   </p>
                   <p className="text-xs text-white/50">
-                    DNI ···{r.dniTail} · {r.role === "ORGANIZER" ? "Organizador" : "Jugador"}
- ·{" "}
+                    DNI ···{r.dniTail} · <span className={r.role === "MEMBER" ? "" : "font-semibold text-neon"}>{ROLE_LABEL[r.role]}</span> ·{" "}
                     {r.hasPin ? "ya entró" : <span className="text-amber-300">todavía no entró</span>}
                   </p>
                 </div>
@@ -107,21 +119,28 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
                 {r.votesIgnored && <span className="text-[11px] font-semibold text-red-300">🚫 Sus votos no cuentan</span>}
               </div>
               <div className="flex flex-wrap gap-1.5 text-xs">
-                <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>
+                {(r.canManage || r.isMe) && <ActionButton onClick={() => setEditing(r)}>Editar</ActionButton>}
                 {!r.isMe && (
                   <>
-                    <ActionButton disabled={pending} onClick={() => run(toggleIgnoreVotes, r.id)}>
-                      {r.votesIgnored ? "Volver a contar sus votos" : "Anular sus votos"}
-                    </ActionButton>
-                    <ActionButton disabled={pending} onClick={() => run(toggleRole, r.id)}>
-                      {r.role === "ORGANIZER" ? "Hacer jugador" : "Hacer organizador"}
-                    </ActionButton>
-                    {r.hasPin && (
+                    {(isMainOrganizer || r.role !== "ORGANIZER") && (
+                      <ActionButton disabled={pending} onClick={() => run(toggleIgnoreVotes, r.id)}>
+                        {r.votesIgnored ? "Volver a contar sus votos" : "Anular sus votos"}
+                      </ActionButton>
+                    )}
+                    {isMainOrganizer && r.role !== "ORGANIZER" && (
+                      <ActionButton
+                        disabled={pending}
+                        onClick={() => run((s, id) => setRole(s, id, r.role === "ASSISTANT" ? "MEMBER" : "ASSISTANT"), r.id)}
+                      >
+                        {r.role === "ASSISTANT" ? "Sacar de ayudante" : "Hacer ayudante"}
+                      </ActionButton>
+                    )}
+                    {r.hasPin && r.canManage && isMainOrganizer && (
                       <ActionButton disabled={pending} onClick={() => run(resetPin, r.id)}>
                         Resetear PIN
                       </ActionButton>
                     )}
-                    {confirmId === r.id ? (
+                    {(isMainOrganizer || r.role !== "ORGANIZER") && (confirmId === r.id ? (
                       <ActionButton danger disabled={pending} onClick={() => run(removeMember, r.id)}>
                         ¿Seguro? Sacar
                       </ActionButton>
@@ -129,7 +148,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
                       <ActionButton danger disabled={pending} onClick={() => setConfirmId(r.id)}>
                         Sacar
                       </ActionButton>
-                    )}
+                    ))}
                   </>
                 )}
               </div>
@@ -143,6 +162,7 @@ export function AdminPanel({ slug, orgName, rows }: { slug: string; orgName: str
           <PlayerEditor
             key={editing === "new" ? "new" : editing.id}
             player={editing === "new" ? null : editing}
+            canAssign={isMainOrganizer}
             onClose={() => setEditing(null)}
             onSubmit={save}
           />

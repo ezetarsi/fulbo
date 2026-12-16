@@ -33,9 +33,10 @@ async function applyPhoto(personId: string, p: ReturnType<typeof readProfile>) {
 
 /** Convoca un DNI a la organización. Si la persona ya existe (por ejemplo, está en otra orga), la reutiliza. */
 export async function addMember(slug: string, form: FormData): Promise<AdminResult> {
-  const { org } = await requireOrganizer(slug);
+  const { org, isMainOrganizer } = await requireOrganizer(slug);
+  if (form.get("role") === "ASSISTANT" && !isMainOrganizer) return { ok: false, message: "Solo el organizador designa ayudantes." };
   const dni = normalizeDni(String(form.get("dni") ?? ""));
-  const role = form.get("role") === "ORGANIZER" ? "ORGANIZER" : "MEMBER";
+  const role = form.get("role") === "ASSISTANT" ? "ASSISTANT" : "MEMBER";
   const profile = readProfile(form);
 
   if (!isValidDni(dni)) return { ok: false, message: "El DNI tiene que tener entre 6 y 9 números." };
@@ -48,19 +49,22 @@ export async function addMember(slug: string, form: FormData): Promise<AdminResu
   });
   if (existing?.memberships.length) return { ok: false, message: `${existing.name} ya está en ${org.name}.` };
 
-  // Si ya existía (está en otra orga) no le pisamos los datos, salvo que se cargue foto nueva.
+  // Si ya existía (está en otra orga) no le pisamos los datos.
   const person =
     existing ??
     (await db.person.create({
       data: { dni, name: profile.name, nickname: profile.nickname },
     }));
 
-  try {
-    const photoUrl = await applyPhoto(person.id, { ...profile, removePhoto: false });
-    if (photoUrl) await db.person.update({ where: { id: person.id }, data: { photoUrl } });
-  } catch (e) {
-    if (!existing) await db.person.delete({ where: { id: person.id } });
-    return { ok: false, message: (e as Error).message };
+  // A una persona que ya existía no se le toca nada (ni la foto): sus datos los maneja ella desde su perfil.
+  if (!existing) {
+    try {
+      const photoUrl = await applyPhoto(person.id, { ...profile, removePhoto: false });
+      if (photoUrl) await db.person.update({ where: { id: person.id }, data: { photoUrl } });
+    } catch (e) {
+      await db.person.delete({ where: { id: person.id } });
+      return { ok: false, message: (e as Error).message };
+    }
   }
 
   await db.membership.create({ data: { personId: person.id, organizationId: org.id, role } });
@@ -75,7 +79,14 @@ export async function addMember(slug: string, form: FormData): Promise<AdminResu
 
 /** Edita nombre, apodo, posición y foto de un jugador de la organización. */
 export async function updatePlayer(slug: string, membershipId: string, form: FormData): Promise<AdminResult> {
-  const { target } = await membershipInOrg(slug, membershipId);
+  const ctx = await membershipInOrg(slug, membershipId);
+  const { target } = ctx;
+  if (target.personId !== ctx.user.id && !(await controlsPerson(ctx, target.personId, { requireMain: false }))) {
+    return {
+      ok: false,
+      message: `${target.person.name} también está en otra organización o tiene otro rol: sus datos los cambia él desde su perfil.`,
+    };
+  }
   const profile = readProfile(form);
   const invalid = validateProfile(profile);
   if (invalid) return { ok: false, message: invalid };
@@ -100,6 +111,26 @@ export async function updatePlayer(slug: string, membershipId: string, form: For
   return { ok: true, message: `Listo, guardé los cambios de ${profile.name}.` };
 }
 
+/**
+ * ¿Puede este organizador tocar la cuenta de la persona (resetear PIN, editar nombre, apodo o foto)?
+ * Los datos y el PIN son globales, así que solo si la persona pertenece únicamente a esta orga como jugador.
+ * Si está en otra orga, es organizador o ayudante, o es el super admin, solo el super admin puede.
+ */
+async function controlsPerson(
+  ctx: { user: { isSuperAdmin: boolean }; org: { id: string }; isMainOrganizer: boolean },
+  personId: string,
+  { requireMain }: { requireMain: boolean },
+) {
+  if (ctx.user.isSuperAdmin) return true;
+  if (requireMain && !ctx.isMainOrganizer) return false;
+  const person = await db.person.findUnique({
+    where: { id: personId },
+    select: { isSuperAdmin: true, memberships: { select: { organizationId: true, role: true } } },
+  });
+  if (!person || person.isSuperAdmin) return false;
+  return person.memberships.every((m) => m.organizationId === ctx.org.id && m.role === "MEMBER");
+}
+
 async function membershipInOrg(slug: string, membershipId: string) {
   const ctx = await requireOrganizer(slug);
   const m = await db.membership.findFirst({
@@ -111,15 +142,21 @@ async function membershipInOrg(slug: string, membershipId: string) {
 }
 
 export async function removeMember(slug: string, membershipId: string): Promise<AdminResult> {
-  const { target, user } = await membershipInOrg(slug, membershipId);
+  const { target, user, isMainOrganizer } = await membershipInOrg(slug, membershipId);
   if (target.personId === user.id) return { ok: false, message: "No te podés sacar a vos mismo." };
+  if (target.role === "ORGANIZER" && !isMainOrganizer) return { ok: false, message: "Un ayudante no puede sacar al organizador." };
   await db.membership.delete({ where: { id: target.id } });
   revalidatePath(`/o/${slug}`, "layout");
   return { ok: true, message: `${target.person.name} salió de la organización.` };
 }
 
 export async function resetPin(slug: string, membershipId: string): Promise<AdminResult> {
-  const { target } = await membershipInOrg(slug, membershipId);
+  const ctx = await membershipInOrg(slug, membershipId);
+  const { target } = ctx;
+  if (target.personId === ctx.user.id) return { ok: false, message: "Tu PIN lo cambiás desde tu perfil." };
+  if (!(await controlsPerson(ctx, target.personId, { requireMain: true }))) {
+    return { ok: false, message: `No podés resetear el PIN de ${target.person.name}. Pedíselo al super admin.` };
+  }
   await db.person.update({
     where: { id: target.personId },
     data: { pinHash: null, failedAttempts: 0, lockedUntil: null },
@@ -130,7 +167,8 @@ export async function resetPin(slug: string, membershipId: string): Promise<Admi
 
 /** Anula (o vuelve a contar) los votos que dio un jugador. No se borran: dejan de pesar en los promedios. */
 export async function toggleIgnoreVotes(slug: string, membershipId: string): Promise<AdminResult> {
-  const { target } = await membershipInOrg(slug, membershipId);
+  const { target, isMainOrganizer } = await membershipInOrg(slug, membershipId);
+  if (target.role === "ORGANIZER" && !isMainOrganizer) return { ok: false, message: "Un ayudante no puede anular los votos del organizador." };
   const votesIgnored = !target.votesIgnored;
   await db.membership.update({ where: { id: target.id }, data: { votesIgnored } });
   revalidatePath(`/o/${slug}`, "layout");
@@ -140,14 +178,18 @@ export async function toggleIgnoreVotes(slug: string, membershipId: string): Pro
   };
 }
 
-export async function toggleRole(slug: string, membershipId: string): Promise<AdminResult> {
-  const { target, user } = await membershipInOrg(slug, membershipId);
+const ROLE_NAMES = { ORGANIZER: "organizador", ASSISTANT: "ayudante", MEMBER: "jugador" } as const;
+
+/** Cambia el rol. Organizadores: ayudante o jugador. El super admin además puede nombrar organizadores. */
+export async function setRole(slug: string, membershipId: string, role: "ORGANIZER" | "ASSISTANT" | "MEMBER"): Promise<AdminResult> {
+  const { target, user, isMainOrganizer } = await membershipInOrg(slug, membershipId);
+  if (!isMainOrganizer) return { ok: false, message: "Solo el organizador designa ayudantes." };
+  if (!(role in ROLE_NAMES)) return { ok: false, message: "Rol inválido." };
   if (target.personId === user.id) return { ok: false, message: "No podés cambiar tu propio rol." };
-  const role = target.role === "ORGANIZER" ? "MEMBER" : "ORGANIZER";
+  if ((role === "ORGANIZER" || target.role === "ORGANIZER") && !user.isSuperAdmin) {
+    return { ok: false, message: "Solo el super admin cambia organizadores." };
+  }
   await db.membership.update({ where: { id: target.id }, data: { role } });
   revalidatePath(`/o/${slug}`, "layout");
-  return {
-    ok: true,
-    message: role === "ORGANIZER" ? `${target.person.name} ahora es organizador.` : `${target.person.name} ahora es jugador.`,
-  };
+  return { ok: true, message: `${target.person.name} ahora es ${ROLE_NAMES[role]}.` };
 }

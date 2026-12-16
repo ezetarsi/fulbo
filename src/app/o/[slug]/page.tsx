@@ -51,7 +51,7 @@ async function OrgContent({ params }: { params: PageProps<"/o/[slug]">["params"]
     position: m.person.position,
     since: m.createdAt.toLocaleDateString("es-AR", { month: "short", year: "numeric" }),
     isMe: m.person.id === user.id,
-    isOrganizer: m.role === "ORGANIZER",
+    role: m.role,
     stats: ratings.get(m.id)?.stats ?? null,
     votes: ratings.get(m.id)?.votes ?? 0,
     canVote: Boolean(membership),
