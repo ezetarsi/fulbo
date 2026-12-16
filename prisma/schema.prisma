@@ -34,6 +34,7 @@ model Person {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   memberships    Membership[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Organization {
@@ -136,4 +137,19 @@ model MvpVote {
 
   @@unique([matchId, voterId])
   @@index([targetId])
+}
+
+// Suscripciones Web Push (navegador o app de Android). Una persona puede tener varias (celu, compu...).
+model PushSubscription {
+  id         String   @id @default(cuid())
+  personId   String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
 }

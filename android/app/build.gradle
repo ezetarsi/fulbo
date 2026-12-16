@@ -1,0 +1,68 @@
+plugins {
+    id "com.android.application"
+}
+
+// Datos de la TWA. El dominio tiene que publicar /.well-known/assetlinks.json con la huella del certificado.
+def twa = [
+    host        : "fulbo.ezetarsi.com.ar",
+    startUrl    : "/",
+    name        : "Fulbo",
+    themeColor  : "#04110B",
+    navColor    : "#04110B",
+    bgColor     : "#04110B",
+]
+
+android {
+    namespace "ar.com.ezetarsi.fulbo"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "ar.com.ezetarsi.fulbo"
+        minSdk 21
+        targetSdk 35
+        // En CI: número de corrida de GitHub Actions, así cada APK nuevo actualiza al anterior.
+        versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
+        versionName System.getenv("VERSION_NAME") ?: "1.0"
+
+        resValue "string", "appName", twa.name
+        resValue "string", "launcherName", twa.name
+        resValue "string", "hostName", twa.host
+        resValue "string", "launchUrl", "https://" + twa.host + twa.startUrl
+        resValue "string", "providerAuthority", "ar.com.ezetarsi.fulbo.fileprovider"
+        resValue "color", "colorPrimary", twa.themeColor
+        resValue "color", "navigationColor", twa.navColor
+        resValue "color", "backgroundColor", twa.bgColor
+        manifestPlaceholders = [hostName: twa.host]
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv("KEYSTORE_FILE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS") ?: "fulbo"
+                keyPassword System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        resValues true
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.6.2"
+}
