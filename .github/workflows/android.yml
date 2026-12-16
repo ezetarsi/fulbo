@@ -53,7 +53,7 @@ jobs:
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/fulbo.apk" | tee "$RUNNER_TEMP/certs.txt"
-          grep -qi "fb46d41c919ea98214f414ed87c03abd171445fb10e12ebe0722939531832f3e" "$RUNNER_TEMP/certs.txt"
+          grep -qi "4799e481c4f6354fd33b7cde5a2748dc942caac6f962b79352c6ee366fa35bcd" "$RUNNER_TEMP/certs.txt"
 
       - uses: actions/upload-artifact@v4
         with:
