@@ -15,6 +15,10 @@ Next.js 16 (App Router), Tailwind 4, Motion para animaciones, Postgres con Prism
 
 El organizador principal (`ADMIN_DNI`) se crea solo al arrancar y queda como organizador de SEBIGUS y LOSPI.
 
+## Highlights
+
+Desde que empieza un partido, el organizador y los ayudantes suben videos (MP4, MOV o WebM, hasta 1 GB cada uno) y los ve toda la organización. Se suben en partes de 8 MB, para no pasar el límite de nginx y poder reintentar si se corta la conexión. Los archivos quedan en `UPLOAD_DIR/videos`. El server no convierte formatos: lo que el navegador no reproduce (por ejemplo AVI) hay que pasarlo antes a MP4.
+
 ## Desarrollo local
 
 ```bash

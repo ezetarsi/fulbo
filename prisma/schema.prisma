@@ -104,6 +104,7 @@ model Membership {
   matchesCreated   Match[]
   mvpVotesGiven    MvpVote[]     @relation("MvpVoter")
   mvpVotesReceived MvpVote[]     @relation("MvpTarget")
+  videosUploaded   MatchVideo[]
 
   @@unique([personId, organizationId])
   @@index([organizationId])
@@ -149,8 +150,28 @@ model Match {
   createdBy      Membership?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
   signups        MatchSignup[]
   mvpVotes       MvpVote[]
+  videos         MatchVideo[]
 
   @@index([organizationId, startsAt])
+}
+
+// Highlights: videos de un partido, los suben organizadores y ayudantes. El archivo está en UPLOAD_DIR/videos.
+model MatchVideo {
+  id           String      @id @default(cuid())
+  matchId      String
+  uploadedById String?
+  title        String?
+  size         Int
+  duration     Int? // segundos
+  mimeType     String?
+  hasPoster    Boolean     @default(false)
+  // null mientras se está subiendo (se sube en partes).
+  readyAt      DateTime?
+  createdAt    DateTime    @default(now())
+  match        Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  uploadedBy   Membership? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([matchId, readyAt])
 }
 
 model MatchSignup {
