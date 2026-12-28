@@ -24,7 +24,10 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
   const { user, org, membership, isOrganizer } = await requireMembership(slug);
   const match = await db.match.findFirst({
     where: { id, organizationId: org.id },
-    include: { signups: { orderBy: { createdAt: "asc" } } },
+    include: {
+      signups: { orderBy: { createdAt: "asc" } },
+      videos: { where: { readyAt: { not: null } }, orderBy: { createdAt: "asc" } },
+    },
   });
   if (!match) notFound();
 
@@ -95,6 +98,14 @@ async function MatchContent({ params }: { params: PageProps<"/o/[slug]/partidos/
             total: mvp.total,
           }}
           isOrganizer={isOrganizer}
+          videos={match.videos.map((v, i) => ({
+            id: v.id,
+            title: v.title,
+            label: v.title ?? `Video ${i + 1}`,
+            duration: v.duration,
+            hasPoster: v.hasPoster,
+            uploadedBy: (v.uploadedById && names.get(v.uploadedById)) || null,
+          }))}
         />
       </main>
     </>

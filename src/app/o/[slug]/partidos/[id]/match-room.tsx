@@ -6,6 +6,7 @@ import { Avatar } from "@/components/avatar";
 import { fmt } from "@/components/player-card";
 import { callAction } from "@/lib/call-action";
 import { deleteMatch, drawTeams, setResult, toggleMySignup, toggleSignupFor, updateMatchPlace, voteMvp, type MatchResult } from "@/app/actions/matches";
+import { Highlights, type Video } from "./highlights";
 
 export type RoomPlayer = {
   membershipId: string;
@@ -58,6 +59,7 @@ export function MatchRoom({
   canSignUp,
   isOrganizer,
   mvp,
+  videos,
 }: {
   slug: string;
   match: { id: string; dateLabel: string; timeLabel: string; startsAt: string; location: string | null; address: string | null; maxPlayers: number; drawn: boolean; goalsA: number | null; goalsB: number | null };
@@ -66,6 +68,7 @@ export function MatchRoom({
   canSignUp: boolean;
   isOrganizer: boolean;
   mvp: MvpInfo;
+  videos: Video[];
 }) {
   const [pending, startTransition] = useTransition();
   const [toast, setToast] = useState<MatchResult | null>(null);
@@ -147,6 +150,10 @@ export function MatchRoom({
           pending={pending}
           onSave={(a, b) => run(() => setResult(slug, match.id, a, b))}
         />
+      )}
+
+      {mvp.window !== "not_started" && (videos.length > 0 || isOrganizer) && (
+        <Highlights slug={slug} matchId={match.id} videos={videos} canManage={isOrganizer} onResult={setToast} />
       )}
 
       <PlaceSection slug={slug} match={match} isOrganizer={isOrganizer} />

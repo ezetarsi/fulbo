@@ -8,6 +8,7 @@ import { ratingsForOrg, overall } from "@/lib/stats";
 import { balanceTeams } from "@/lib/teams";
 import { mvpWindow } from "@/lib/mvp";
 import { notify } from "@/lib/notify";
+import { deleteVideoFiles } from "@/lib/videos";
 import { formatMatchDate, formatTime } from "@/lib/datetime";
 
 export type MatchResult = { ok: boolean; message: string };
@@ -171,7 +172,9 @@ export async function setResult(slug: string, matchId: string, goalsA: number | 
 export async function deleteMatch(slug: string, matchId: string): Promise<MatchResult> {
   const { match, isOrganizer } = await matchInOrg(slug, matchId);
   if (!isOrganizer) return { ok: false, message: "Solo el organizador puede borrar el partido." };
+  const videos = await db.matchVideo.findMany({ where: { matchId: match.id }, select: { id: true } });
   await db.match.delete({ where: { id: match.id } });
+  await Promise.all(videos.map((v) => deleteVideoFiles(v.id)));
   refresh(slug);
   redirect(`/o/${slug}/partidos`);
 }

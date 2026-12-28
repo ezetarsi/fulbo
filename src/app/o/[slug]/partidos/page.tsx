@@ -35,7 +35,7 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
       where: { organizationId: org.id, startsAt: { lt: since } },
       orderBy: { startsAt: "desc" },
       take: 50,
-      include: { _count: { select: { signups: true } } },
+      include: { _count: { select: { signups: true, videos: { where: { readyAt: { not: null } } } } } },
     }),
   ]);
 
@@ -173,6 +173,7 @@ async function MatchesContent({ params }: { params: PageProps<"/o/[slug]/partido
                         {formatMatchDate(m.startsAt)} · {formatTime(m.startsAt)}
                         <span className="block text-xs text-white/40">
                           {m._count.signups} jugadores{mvpLabel(i) && <span className="font-semibold text-gold-300"> · ⭐ {mvpLabel(i)}</span>}
+                          {m._count.videos > 0 && <span className="font-semibold text-cyan-300"> · 🎬 {m._count.videos}</span>}
                         </span>
                       </span>
                       {has ? (

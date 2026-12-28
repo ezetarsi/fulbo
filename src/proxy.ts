@@ -12,6 +12,7 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
+// api/videos queda afuera para no cargar en memoria cada parte del video: esas rutas validan la sesión ellas mismas.
 export const config = {
-  matcher: ["/((?!api/version|api/push|sw\\.js|manifest\\.webmanifest|\\.well-known|descargar|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)"],
+  matcher: ["/((?!api/version|api/push|api/videos|sw\\.js|manifest\\.webmanifest|\\.well-known|descargar|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)"],
 };
